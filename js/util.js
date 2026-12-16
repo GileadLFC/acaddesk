@@ -277,8 +277,20 @@
     });
   }
 
+  function showFooter(s) { const c = root.ACAD_CONFIG; return !!(c && c.PREMIUM_ENFORCED && !(s && s.premium)); }
+  // "Made with AcadDesk" footer on free-plan exports (Play Store build only).
+  function pdfFooter(doc, s) {
+    if (!showFooter(s)) return;
+    const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(130); doc.text(root.ACAD_CONFIG.FOOTER_TEXT, w - 10, h - 5, { align: 'right' }); doc.setTextColor(0); }
+  }
+  function docxFooters(D, s) {
+    if (!showFooter(s)) return undefined;
+    return { default: new D.Footer({ children: [new D.Paragraph({ alignment: D.AlignmentType.RIGHT, children: [new D.TextRun({ text: root.ACAD_CONFIG.FOOTER_TEXT, size: 14, color: '888888' })] })] }) };
+  }
+
   root.AcadUtil = {
-    pdfSafe,
+    pdfSafe, showFooter, pdfFooter, docxFooters,
     cleanText, norm, titleCase, escapeHtml, digits, similarity, uid,
     pad, toISO, fromISO, addDays, todayISO, weekStartOf, formatDate, longDate, dayName, rangeLabel, ordinal,
     parseDate, parseTimeRange, displayTime, displayRange, toMinutes, overlaps, findLevel, levelSortKey,

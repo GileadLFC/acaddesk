@@ -276,7 +276,7 @@
       });
       children.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, rows: tRows }));
       children.push(new D.Paragraph({ spacing: { before: 240 }, children: [new D.TextRun({ text: 'Prepared ' + U.formatDate(U.todayISO(), settings.dateFormat) + (settings.officer && settings.officer.name ? ' by ' + settings.officer.name + (settings.officer.title ? ', ' + settings.officer.title : '') : ''), size: 18, color: '666666' })] }));
-      sections.push({ properties: { page: { margin: { top: 900, bottom: 900, left: 1000, right: 1000 } } }, children });
+      sections.push({ properties: { page: { margin: { top: 900, bottom: 900, left: 1000, right: 1000 } } }, footers: U.docxFooters(D, settings), children });
     }
     const doc = new D.Document({ creator: 'AcadDesk', title: settings.ncr.title, styles: { default: { document: { run: { font: 'Calibri', size: 22 } } } }, sections });
     return D.Packer.toBlob(doc);

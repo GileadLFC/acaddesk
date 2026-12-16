@@ -119,7 +119,8 @@
   function renderNav(active) {
     $('#nav').innerHTML = NAV.map(([href, label, ico]) => '<a href="' + href + '" class="' + (active === href ? 'active' : '') + '"' + (active === href ? ' aria-current="page"' : '') + '><span class="ico" aria-hidden="true">' + ico + '</span><span>' + t(label) + '</span></a>').join('');
     $('#nav').hidden = !S.setupDone;
-    $('#brand').textContent = S.institution.name ? 'AcadDesk · ' + S.institution.name : 'AcadDesk';
+    const bh = window.AcadApp && window.AcadApp.hooks && window.AcadApp.hooks.brand;
+    $('#brand').textContent = bh ? bh(S) : (S.institution.name ? 'AcadDesk · ' + S.institution.name : 'AcadDesk');
   }
 
   const routes = {
@@ -263,6 +264,7 @@
     $$('[data-sel]').forEach((c) => c.onchange = () => { c.checked ? state.selectedReps.add(c.dataset.sel) : state.selectedReps.delete(c.dataset.sel); });
     $$('[data-status]').forEach((s) => s.onchange = async () => {
       week.statuses[s.dataset.status] = s.value; week.updatedAt = new Date().toISOString();
+      (week.at = week.at || {})[s.dataset.status] = week.updatedAt;
       await DB.put('weeks', week); await DB.log('Status changed', s.value);
       weekly();
     });
@@ -272,7 +274,7 @@
     if (tick) tick.onclick = async () => {
       if (!state.selectedReps.size) { toast(t('Select class reps first.')); return; }
       let n = 0;
-      state.selectedReps.forEach((id) => { if (week.statuses[id] !== 'missed') { week.statuses[id] = 'nomissed'; n++; } });
+      state.selectedReps.forEach((id) => { if (week.statuses[id] !== 'missed') { week.statuses[id] = 'nomissed'; (week.at = week.at || {})[id] = new Date().toISOString(); n++; } });
       state.selectedReps.clear();
       await DB.put('weeks', week); await DB.log('Ticked No missed lecture', n + ' reps');
       toast(n + ' ' + t('marked No missed lecture')); weekly();
@@ -404,7 +406,7 @@
     const now = new Date().toISOString();
     const newLecs = [];
     for (const it of chosen) {
-      if (it.type === 'nomissed') { if (it.repId && week.statuses[it.repId] !== 'missed') week.statuses[it.repId] = 'nomissed'; continue; }
+      if (it.type === 'nomissed') { if (it.repId && week.statuses[it.repId] !== 'missed') { week.statuses[it.repId] = 'nomissed'; (week.at = week.at || {})[it.repId] = now; } continue; }
       const f = it.fields;
       const lw = U.weekStartOf(it.date, S.weekStart);
       newLecs.push({
@@ -414,8 +416,8 @@
         receivedAt: now, ncrId: null, makeupDate: null, makeupStatus: 'pending', term: S.currentTerm || S.session || ''
       });
       if (it.repId) {
-        if (lw === wk) week.statuses[it.repId] = 'missed';
-        else { const ow = otherWeeks[lw] || (otherWeeks[lw] = await getWeek(lw)); ow.statuses[it.repId] = 'missed'; }
+        if (lw === wk) { week.statuses[it.repId] = 'missed'; (week.at = week.at || {})[it.repId] = now; }
+        else { const ow = otherWeeks[lw] || (otherWeeks[lw] = await getWeek(lw)); ow.statuses[it.repId] = 'missed'; (ow.at = ow.at || {})[it.repId] = now; }
       }
     }
     for (const ow of Object.values(otherWeeks)) { ow.updatedAt = now; await DB.put('weeks', ow); }
@@ -486,7 +488,11 @@
       toast(t('Preparing file…'));
       let blob, name;
       if (kind === 'pdf') { await need.pdf(); blob = await N.pdfBlob(list, S); name = N.fileBase(list) + '.pdf'; }
-      else { await need.docx(); blob = await N.docxBlob(list, S); name = N.fileBase(list) + '.docx'; }
+      else {
+        await need.docx();
+        const custom = window.AcadApp.hooks.ncrDocx ? window.AcadApp.hooks.ncrDocx(list, S) : null;
+        blob = custom ? await custom : await N.docxBlob(list, S); name = N.fileBase(list) + '.docx';
+      }
       if (mode === 'download') { download(blob, name); return; }
       if (mode === 'print') { const url = URL.createObjectURL(blob); window.open(url, '_blank'); return; }
       const res = await shareFile(blob, name, list.length === 1 ? N.summaryText(list[0], S) : '');
@@ -594,6 +600,7 @@
         '<label class="fld"><span>' + t('Remarks') + '</span><textarea data-rr="' + i + '" data-rk="remarks" rows="4">' + esc(r.remarks) + '</textarea></label></div>').join('') +
       '<div class="grid2"><button class="btn" id="xlshare">' + t('Export and share Excel') + '</button><button class="btn ghost" id="xldl">' + t('Download Excel') + '</button></div>' +
       '<button class="btn ghost block" id="rebuild">' + t('Rebuild sentences from saved data') + '</button>' +
+      '<div class="grid2"><a class="btn ghost" href="#/trends">' + t('Trends') + '</a><a class="btn ghost" href="#/pack">' + t('End-of-term pack') + '</a></div>' +
       '<label class="check small"><input type="checkbox" id="xsheets"' + (S.report.extraSheets !== false ? ' checked' : '') + '> ' + t('Include extra sheets (missed lectures, class coverage, summary)') + '</label>' +
       (archive.length ? '<div class="card"><h2>' + t('Past reports') + '</h2><ul class="list">' + archive.map((a) => '<li class="lecrow"><div class="grow">' + esc(a.fileName) + '<div class="small muted">' + t('Generated') + ' ' + esc(new Date(a.generatedAt).toLocaleString()) + '</div></div><button class="btn small ghost" data-arch="' + a.id + '">' + t('Open') + '</button></li>').join('') + '</ul></div>' : '');
 
@@ -606,7 +613,8 @@
       try {
         toast(t('Preparing file…'));
         await need.xlsx();
-        const blob = await R.workbookBlob(rows, ctx);
+        const custom = window.AcadApp.hooks.reportBlob ? window.AcadApp.hooks.reportBlob(rows, ctx) : null;
+        const blob = custom ? await custom : await R.workbookBlob(rows, ctx);
         const name = R.fileName(wk, S);
         await DB.put('reports', { id: wk, fileName: name, generatedAt: new Date().toISOString(), rows });
         await DB.log('Weekly report exported', name);
@@ -627,6 +635,7 @@
     const form = e ? '<div class="card" id="repform"><h2>' + (e.id ? t('Edit class rep') : t('Add class rep')) + '</h2><div class="grid2">' +
       '<label class="fld"><span>' + t('Name') + '</span><input id="rp-name" value="' + esc(e.name || '') + '"></label>' +
       '<label class="fld"><span>' + t('Phone / WhatsApp') + '</span><input id="rp-phone" inputmode="tel" value="' + esc(e.phone || '') + '"></label>' +
+      '<label class="fld"><span>' + t('Email (optional)') + '</span><input id="rp-email" type="email" value="' + esc(e.email || '') + '"></label>' +
       '<label class="fld"><span>' + term('faculty') + '/' + term('college') + '</span><input id="rp-faculty" list="dl-fac" value="' + esc(e.faculty || '') + '"></label>' +
       '<label class="fld"><span>' + term('department') + ' / ' + t('programme') + '</span><input id="rp-dept" list="dl-dept" value="' + esc(e.department || '') + '"></label>' +
       '<label class="fld"><span>' + term('level') + '</span><input id="rp-level" list="dl-level" value="' + esc(e.level || '') + '"></label>' +
@@ -642,7 +651,7 @@
     main().innerHTML = '<h1>' + term('rep') + ' ' + t('register') + '</h1>' +
       '<p class="muted small">' + active.length + ' ' + t('active') + (limit ? ' · ' + t('free limit') + ' ' + limit : '') + '. ' + t('Every class should have one rep so weekly coverage is complete.') + '</p>' + form +
       (!e ? '<div class="grid2"><button class="btn" id="addrep">' + t('Add class rep') + '</button><label class="btn ghost filebtn">' + t('Import Excel/CSV') + '<input type="file" id="repimport" accept=".xlsx,.xls,.csv" hidden></label></div>' +
-        '<p class="small muted">' + t('Import columns (any order): Name, Phone, Faculty, Department, Level, Assistant, Assistant phone.') + '</p>' : '') +
+        '<p class="small muted">' + t('Import columns (any order): Name, Phone, Email, Faculty, Department, Level, Assistant, Assistant phone.') + '</p>' : '') +
       '<ul class="list">' + active.map((r) => '<li class="lecrow"><div class="grow"><div class="strong">' + esc(repClass(r)) + '</div><div class="small muted">' + esc(r.name || '') + (r.phone ? ' · ' + esc(r.phone) : '') + (r.assistant ? ' · ' + t('Asst') + ': ' + esc(r.assistant) : '') + '</div></div>' +
         '<button class="btn small ghost" data-edit="' + r.id + '">' + t('Edit') + '</button><button class="btn small ghost danger" data-arc="' + r.id + '">' + t('Archive') + '</button></li>').join('') + '</ul>' +
       (archived.length ? '<details class="card"><summary>' + t('Archived reps') + ' (' + archived.length + ')</summary><ul class="list">' + archived.map((r) => '<li class="lecrow"><div class="grow">' + esc(repClass(r)) + ' – ' + esc(r.name || '') + '<div class="small muted">' + t('Archived') + ' ' + esc(fmt((r.activeTo || '').slice(0, 10))) + '</div></div><button class="btn small ghost" data-unarc="' + r.id + '">' + t('Restore') + '</button></li>').join('') + '</ul></details>' : '');
@@ -663,7 +672,7 @@
     const save = $('#rp-save');
     if (save) save.onclick = async () => {
       const val = (id) => $('#' + id).value.trim();
-      const rec = { name: val('rp-name'), phone: val('rp-phone'), faculty: val('rp-faculty'), department: val('rp-dept'), level: val('rp-level'), assistant: val('rp-asst'), assistantPhone: val('rp-asstphone'), activeFrom: val('rp-from') };
+      const rec = { name: val('rp-name'), phone: val('rp-phone'), email: val('rp-email'), faculty: val('rp-faculty'), department: val('rp-dept'), level: val('rp-level'), assistant: val('rp-asst'), assistantPhone: val('rp-asstphone'), activeFrom: val('rp-from') };
       if (!rec.department && !rec.level) { toast(t('Enter at least the department and level.')); return; }
       const handover = $('#rp-handover') && $('#rp-handover').checked;
       if (e.id && handover) {
@@ -717,6 +726,7 @@
       asst: headerIndex(head, [/^assist/, /deputy/]),
       phone: headerIndex(head, [/^(phone|whatsapp|mobile|tel|number|contact)/, /phone|whatsapp|mobile/]),
       name: headerIndex(head, [/^(rep )?name$/, /class rep|course rep|rep name|^name/]),
+      email: headerIndex(head, [/e ?mail/]),
       faculty: headerIndex(head, [/faculty|college|school/]),
       dept: headerIndex(head, [/department|dept|programme|program/]),
       level: headerIndex(head, [/^level|^class$|^year|level/])
@@ -724,7 +734,7 @@
     if (idx.asst === idx.asstphone) idx.asst = headerIndex(head, [/^assistant( rep)?( name)?$/]);
     return rows.slice(1).filter((r) => r.some((c) => String(c).trim())).map((r) => {
       const g = (k) => (idx[k] >= 0 ? U.cleanText(r[idx[k]]).trim() : '');
-      return { id: U.uid(), archived: false, name: g('name'), phone: g('phone'), faculty: g('faculty'), department: g('dept'), level: g('level'), assistant: g('asst'), assistantPhone: g('asstphone'), activeFrom: U.todayISO() };
+      return { id: U.uid(), archived: false, name: g('name'), phone: g('phone'), email: g('email'), faculty: g('faculty'), department: g('dept'), level: g('level'), assistant: g('asst'), assistantPhone: g('asstphone'), activeFrom: '' };
     }).filter((r) => r.name || r.department || r.level);
   }
 
@@ -981,7 +991,8 @@
           const pass = v('bk-pass');
           if (pass) Object.assign(payload, { encrypted: true }, await encrypt(JSON.stringify(data), pass)); else Object.assign(payload, { encrypted: false, data });
           const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-          const name = 'AcadDesk backup ' + U.todayISO() + '.json';
+          const ws = (S.institution.faculty || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+          const name = 'AcadDesk backup ' + (DB.WORKSPACE !== 'default' && ws ? ws + ' ' : '') + U.todayISO() + '.json';
           await DB.log('Backup saved', pass ? 'password protected' : 'no password');
           if (mode === 'share') await shareFile(blob, name, 'AcadDesk backup'); else download(blob, name);
           SETTINGS_FORMS.backup(el);
@@ -1116,7 +1127,13 @@
   async function start() {
     try {
       S = await DB.get('settings', 'main');
-      if (!S) { S = window.ACAD_DEFAULT_SETTINGS('medical'); await saveSettings(); }
+      if (!S) {
+        S = window.ACAD_DEFAULT_SETTINGS('medical');
+        // a new workspace may start with settings copied from another one
+        const seed = window.AcadApp.hooks.seed ? window.AcadApp.hooks.seed() : null;
+        if (seed) { Object.assign(S, seed); S.setupDone = false; }
+        await saveSettings();
+      }
       // fill in any settings added in later versions
       const defs = window.ACAD_DEFAULT_SETTINGS(S.starter);
       Object.keys(defs).forEach((k) => { if (S[k] === undefined) S[k] = defs[k]; });

@@ -329,6 +329,9 @@
     if (!dept) { location.hash = '#/posting/' + p.id; return; }
     const dates = SC.deptDates(p, dept, st);
     const sig = SC.signatureFor(p, dept, st);
+    // free plan: one departmental schedule
+    const filledDepts = Object.keys(p.entries || {}).filter((d) => Object.keys(p.entries[d]).length);
+    const readOnly = CFG.PREMIUM_ENFORCED && !st.premium && filledDepts.length >= CFG.FREE_LIMITS.departmentSchedules && !filledDepts.some((d) => U.norm(d) === U.norm(dept));
     const lecturers = new Set();
     Object.values(p.entries || {}).forEach((d) => Object.values(d).forEach((e) => { if (e.lecturer) lecturers.add(e.lecturer); }));
     let lastWeek = null, emptyCount = 0;
@@ -363,6 +366,7 @@
       '<label class="btn ghost filebtn block">' + t('Import this department\'s schedule (Word/Excel)') + '<input type="file" id="impdep" accept=".docx,.xlsx,.xls,.csv" hidden></label></div>';
     bindCommandBar(p, { view: 'department', dept });
     bindExports(p, 'dep', 'department', dept);
+    if (readOnly) { $$('[data-topic],[data-lect],#impdep').forEach((x) => { x.disabled = true; }); main().insertAdjacentHTML('afterbegin', '<div class="card warn"><p>' + t('The free plan includes one departmental schedule. Upgrade to fill in more departments.') + '</p></div>'); }
     $('#onlyempty').onchange = (e) => { view.deptOnlyEmpty = e.target.checked; deptView(p, dept); };
     let pending = null;
     const saveSoon = () => { clearTimeout(pending); pending = setTimeout(async () => { await saveP(p); }, 400); };

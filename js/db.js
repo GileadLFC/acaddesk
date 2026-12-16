@@ -18,7 +18,10 @@
  */
 (function (root) {
   'use strict';
-  const DB_NAME = 'acaddesk';
+  // Each workspace (faculty) has its own database; the default one is "acaddesk".
+  function currentWorkspace() { try { return localStorage.getItem('acaddesk.current') || 'default'; } catch (e) { return 'default'; } }
+  const WS = currentWorkspace();
+  const DB_NAME = WS === 'default' ? 'acaddesk' : 'acaddesk-' + WS;
   const DB_VERSION = 3;
   const STORES = ['settings', 'reps', 'weeks', 'lectures', 'ncrs', 'schedule', 'reports', 'log', 'postings', 'exams', 'seating'];
   let dbp = null;
@@ -77,7 +80,7 @@
   }
 
   const DB = {
-    STORES,
+    STORES, NAME: DB_NAME, WORKSPACE: WS,
     get: (store, id) => tx(store, 'readonly', (s) => wrap(s.get(id))),
     all: (store) => tx(store, 'readonly', (s) => wrap(s.getAll())),
     byIndex: (store, index, value) => tx(store, 'readonly', (s) => wrap(s.index(index).getAll(value))),

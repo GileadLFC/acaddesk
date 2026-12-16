@@ -370,6 +370,7 @@
       doc.setFont('helvetica', 'normal');
       doc.text(U.pdfSafe(model.signature.title || ''), 14, y + 5.5);
     }
+    U.pdfFooter(doc, root.AcadApp && root.AcadApp._settings ? root.AcadApp._settings() : null);
     return doc.output('blob');
   }
 
@@ -410,7 +411,7 @@
       children.push(new D.Paragraph({ spacing: { before: 400 }, children: [new D.TextRun({ text: model.signature.name || '', bold: true, font: 'Calibri', size: 22 })] }));
       children.push(new D.Paragraph({ children: [new D.TextRun({ text: model.signature.title || '', font: 'Calibri', size: 22 })] }));
     }
-    const doc = new D.Document({ creator: 'AcadDesk', title: model.name, sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 900, bottom: 900, left: 1100, right: 1100 } } }, children }] });
+    const doc = new D.Document({ creator: 'AcadDesk', title: model.name, sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 900, bottom: 900, left: 1100, right: 1100 } } }, footers: U.docxFooters(D, root.AcadApp && root.AcadApp._settings ? root.AcadApp._settings() : null), children }] });
     return D.Packer.toBlob(doc);
   }
 

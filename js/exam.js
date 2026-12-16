@@ -330,6 +330,7 @@
     if (sy > doc.internal.pageSize.getHeight() - 20) { doc.addPage(); sy = 30; }
     doc.setFont('helvetica', 'bold').setFontSize(10.5).text(P(e.signatory.name || ''), W - 14, sy, { align: 'right' });
     doc.setFont('helvetica', 'normal').text(P(e.signatory.title || ''), W - 14, sy + 5.5, { align: 'right' });
+    U.pdfFooter(doc, settings);
     return doc.output('blob');
   }
 
@@ -378,7 +379,7 @@
     }
     children.push(new D.Paragraph({ spacing: { before: 600 }, alignment: D.AlignmentType.RIGHT, children: [run(e.signatory.name || '', { bold: true, size: 22 })] }));
     children.push(new D.Paragraph({ alignment: D.AlignmentType.RIGHT, children: [run(e.signatory.title || '', { size: 22 })] }));
-    const doc = new D.Document({ creator: 'AcadDesk', title: e.title, sections: [{ properties: { page: { size: { width: 11906, height: 16838, orientation: land ? D.PageOrientation.LANDSCAPE : D.PageOrientation.PORTRAIT }, margin: { top: margin, bottom: margin, left: margin, right: margin } } }, children }] });
+    const doc = new D.Document({ creator: 'AcadDesk', title: e.title, sections: [{ properties: { page: { size: { width: 11906, height: 16838, orientation: land ? D.PageOrientation.LANDSCAPE : D.PageOrientation.PORTRAIT }, margin: { top: margin, bottom: margin, left: margin, right: margin } } }, footers: U.docxFooters(D, settings), children }] });
     return D.Packer.toBlob(doc);
   }
 
@@ -525,8 +526,9 @@
         for (let k = 0; k < perRow; k++) { const s = h.students[i + k]; row.push(s ? (names ? s.id + '  ' + P(s.name) : s.id) : ''); }
         body.push(row);
       }
-      doc.autoTable({ startY: 47, theme: 'grid', body, margin: { left: 14, right: 14 }, styles: { fontSize: names ? 10 : 11.5, cellPadding: 2.2, halign: names ? 'left' : 'center', lineColor: [150, 150, 150], lineWidth: 0.15, textColor: 10 } });
+      doc.autoTable({ startY: 47, theme: 'grid', body: body.length ? body : [['']], margin: { left: 14, right: 14 }, styles: { fontSize: names ? 10 : 11.5, cellPadding: 2.2, halign: names ? 'left' : 'center', lineColor: [150, 150, 150], lineWidth: 0.15, textColor: 10 } });
     });
+    U.pdfFooter(doc, settings);
     return doc.output('blob');
   }
 

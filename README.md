@@ -1,6 +1,8 @@
-# AcadDesk – web app (Phases 1 to 4)
+# AcadDesk – web app (Phases 1 to 5)
 
 Personal tool for an academic officer: weekly class rep missed-lecture reports, non-conformance reports (NCRs) for HODs, and the weekly QA report in Excel. Works offline; all data stays on the device.
+
+Phase 5 (version 5.0.0) adds the premium features, all unlocked while `PREMIUM_ENFORCED` is false: workspaces (one database per faculty, quick switch from the header), your own Word NCR template ({{tokens}}) and your own Excel weekly report layout (title rows, headings, column order and widths, with column matching), the "Made with AcadDesk" footer on free-plan PDF/Word exports (Play Store build only), Trends and analytics, the end-of-term report pack (PDF with summary, charts and tables), and the optional class rep contact tools (reporting history and on-time rate, not-yet-reported list after a set time, broadcast, handover pack). Free-plan limits (class reps, departmental schedules, papers per session, halls, voice commands, workspaces, templates, trends, pack, calendar export, contact tools) are all wired to the flag.
 
 Phase 4 (version 4.0.0) adds the makeup class tracker (every missed lecture gets a makeup record; scheduling checks the class's timetable and exams and suggests free slots; status keeps the NCR in step – scheduled → In Progress, held → Closed with verification filled in; overdue flags; completion rate by department and lecturer; calendar export), term roll-over, Home screen reminders (weekly report due, makeups, exams soon without seating, empty lecture slots this week), an app lock (PIN plus fingerprint/face where the phone supports it, auto-lock when unused) and accessibility settings (text size, high contrast, underlined links, reduced motion; screen-reader focus moves to each new screen).
 
@@ -32,6 +34,8 @@ js/schedule-ui.js        timetable screens
 js/exam.js               exam timetable and seating: model, checks, import, export
 js/exam-ui.js            exam and seating screens
 js/phase4.js             makeup tracker, reminders, term roll-over, app lock, accessibility
+js/zip.js                small ZIP reader/writer used to fill your own Word templates
+js/phase5.js             workspaces, own templates, trends, end-of-term pack, class rep contact tools, plan
 js/lang/en.js            language file (add fr.js etc. later)
 lib/                     export tools, loaded only when needed: SheetJS (xlsx-js-style 1.2.0),
                          jsPDF 4.2.1, jsPDF-AutoTable 5.0.9, docx 9.17.0
@@ -73,6 +77,8 @@ Once the app is installed on Android, long-press a class rep message in WhatsApp
 
 | exams | (version 3) exam timetables: title, level, sessions, papers, day venues, signatory, versions |
 | seating | (version 3) seating arrangements: class lists, halls, options, allocation, lock time |
+
+Workspaces: the first workspace uses the database `acaddesk`; each new one uses `acaddesk-<id>`, listed in localStorage (`acaddesk.workspaces`, `acaddesk.current`). Backups are per workspace. Phase 5 adds `week.at` (when each rep's report was recorded, for on-time rates), `rep.email`, and `settings.templates`, `settings.modules`, `settings.contacts`, `settings.premium`.
 
 Phase 4 needs no new store: makeup details are kept on each missed lecture (makeupStatus, makeupDate, makeupStart, makeupEnd, makeupVenue, makeupVerifiedBy, makeupVerifiedOn, makeupNotes), and lock, reminder, accessibility and term settings live in the settings record. The PIN is stored only as a salted PBKDF2 hash. The lock is a privacy screen: it does not encrypt the data on the phone, so keep backups password-protected.
 
@@ -145,6 +151,15 @@ Backup files (`AcadDesk backup YYYY-MM-DD.json`) hold every store. With a passwo
 - [ ] More > Accessibility: Larger text and High contrast apply at once.
 - [ ] More > Start a new term: after a backup, start a new term; the past term appears with its counts.
 
+## Phase 5 test checklist
+
+- [ ] More > Your own Word and Excel templates: download the sample NCR template, edit it in Word if you like, upload it; on an NCR, Share Word uses it with every {{token}} filled in.
+- [ ] Upload your Excel weekly report; check the column matching; export the weekly report and compare.
+- [ ] Report > Trends: figures and charts for this term; Report > End-of-term pack: PDF with summary, charts and tables.
+- [ ] More > Optional modules: switch on Class rep contact tools; open it; try Remind, Send one by one, Handover pack.
+- [ ] More > Workspaces: create a second workspace (copy settings), finish its wizard, switch back from the header – each keeps its own data.
+- [ ] More > Plan shows "All features unlocked (web app)".
+
 ## Next phase
 
-Phase 5: premium features (multi-faculty switching, your own Word/Excel templates, footer control, end-of-term report pack and trends, Module 6 class rep contact tools) wired to the PREMIUM_ENFORCED flag.
+Phase 6 (only when ready to publish): Play Store packaging (TWA), Google Play Billing, optional sign-in and licence record, PREMIUM_ENFORCED set to true in the Play Store build, store listing, and language files.

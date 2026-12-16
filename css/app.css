@@ -149,3 +149,14 @@ html.ul a, html.ul .btn, html.ul .linkbtn { text-decoration: underline; }
 html.rm * { transition: none !important; animation: none !important; }
 a.chip { text-decoration: none; }
 .linkrow.block { display: block; width: 100%; }
+
+/* Phase 5: charts */
+.bars { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
+.barrow { display: grid; grid-template-columns: minmax(5.5rem, 35%) 1fr 2.8rem; gap: .4rem; align-items: center; font-size: .85rem; }
+.barlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bartrack { height: .8rem; background: var(--grey-bg); border-radius: 4px; overflow: hidden; }
+.barfill { display: block; height: 100%; background: var(--pri); }
+.barval { text-align: right; font-variant-numeric: tabular-nums; }
+.stats .card { margin: 0; text-align: center; }
+a.bcl.done { color: var(--muted); }
+#brand { cursor: pointer; }

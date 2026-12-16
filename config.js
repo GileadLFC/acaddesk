@@ -1,6 +1,6 @@
 /* AcadDesk configuration – edit this file to change limits, prices and the release stage. */
 window.ACAD_CONFIG = {
-  APP_VERSION: '4.0.0',
+  APP_VERSION: '5.0.0',
 
   // Stage 1 (web app): false = every feature unlocked, no limits, no footer.
   // Stage 2 (Play Store build): set to true to switch on billing, limits and the licence check.
@@ -127,6 +127,10 @@ window.ACAD_DEFAULT_SETTINGS = function (starterKey) {
     currentTerm: '',
     termStart: '',
     termHistory: [],
+    modules: { contacts: false },
+    contacts: { deadlineDay: 5, remindDay: 5, remindTime: '12:00' },
+    templates: {},
+    premium: false,
     reminderMessage: 'Good day. Please send this week\'s missed-lecture report for your class using the format below, or reply "No missed lecture".',
     voiceLocale: 'en-GB',
     lastBackup: null,
