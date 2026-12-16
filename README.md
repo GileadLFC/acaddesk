@@ -1,0 +1,99 @@
+# AcadDesk – Phase 1 (web app)
+
+Personal tool for an academic officer: weekly class rep missed-lecture reports, non-conformance reports (NCRs) for HODs, and the weekly QA report in Excel. Works offline; all data stays on the device.
+
+Phase 1 includes: first-run set-up wizard, class rep register, editable report format, weekly checklist, bulk paste and WhatsApp share intake, parser and review screen, outstanding rep reminders, NCR forms (PDF and Word) with register and escalation, weekly QA Excel report (sample layout plus extra sheets), simple schedule import for matching, backup and restore, activity log.
+
+`config.js` sets `PREMIUM_ENFORCED: false`, so there are no limits and no footer in Stage 1.
+
+## Files
+
+```
+index.html               app page, offline indicator, update banner
+manifest.webmanifest     install details and WhatsApp share target
+sw.js                    service worker (offline cache) – change VERSION on every release
+config.js                release stage, free limits, starter templates, default settings
+css/app.css              styles (system fonts, light/dark)
+js/util.js               dates, times, text helpers
+js/db.js                 IndexedDB storage (schema notes at the top)
+js/parser.js             class rep report parser
+js/reports.js            weekly QA report rows and Excel workbook
+js/ncr.js                NCR records, PDF and Word forms
+js/app.js                screens and workflow
+js/lang/en.js            language file (add fr.js etc. later)
+lib/                     export tools, loaded only when needed: SheetJS (xlsx-js-style 1.2.0),
+                         jsPDF 4.2.1, jsPDF-AutoTable 5.0.9, docx 9.17.0
+icons/                   app icons
+```
+
+Initial load (without lib/) is about 220 KB. The export tools (1.2 MB) are cached in the background after install, or on first export.
+
+## Deploy to GitHub Pages
+
+1. Sign in to GitHub with your apps account and create a new public repository, for example `acaddesk`.
+2. On the repository page choose **Add file > Upload files**. Drag in everything inside this folder (index.html, sw.js, the css, js, lib and icons folders, and the rest), keeping the folder structure. Commit.
+3. Go to **Settings > Pages**. Under Source choose **Deploy from a branch**, branch **main**, folder **/(root)**, then Save.
+4. After a minute or two the site is live at `https://YOUR-USERNAME.github.io/acaddesk/`.
+5. On your Android phone, open that link in **Chrome**, tap the ⋮ menu, then **Add to Home screen / Install app**.
+6. Open AcadDesk once while online, so the export tools are saved for offline use.
+
+### Publishing an update
+
+Edit the files, change `VERSION` in `sw.js` (for example `acaddesk-v1.0.1`) and `APP_VERSION` in `config.js`, then upload. Open copies of the app show "New version available – tap to refresh".
+
+## Sharing reports from WhatsApp
+
+Once the app is installed on Android, long-press a class rep message in WhatsApp, tap **Share**, and choose **AcadDesk**. The text lands in the paste box on the Weekly screen. On iPhone or a laptop, copy and paste instead.
+
+## Data storage (IndexedDB, database `acaddesk`, version 1)
+
+| Store | Holds |
+|---|---|
+| settings | one record (`main`): institution, terms, regional settings, lists, aliases, HOD directory, escalation ladder, template, NCR settings |
+| reps | class reps (archived reps kept with handover links) |
+| weeks | per-week status for each rep (`pending`, `nomissed`, `missed`, `notsubmitted`); id = week start date |
+| lectures | confirmed missed lectures (indexed by `weekStart`, linked to `ncrId`) |
+| ncrs | non-conformance reports with fields, history and share log |
+| schedule | imported lecture schedule rows used for matching |
+| reports | archive of exported weekly reports (rows only) |
+| log | activity log |
+
+Migrations: raise `DB_VERSION` in `js/db.js` and add an `if (old < N)` block in `upgrade()`. Never drop a store without copying its data first. New settings fields get their defaults automatically when the app starts.
+
+Backup files (`AcadDesk backup YYYY-MM-DD.json`) hold every store. With a password they are encrypted with AES-GCM (key from PBKDF2-SHA-256, 150,000 rounds). A forgotten password cannot be recovered.
+
+## How the main rules work
+
+- **Week:** reports are recorded against the week chosen on the Weekly screen. A missed lecture dated in another week is filed under its own week.
+- **Parser:** accepts labelled or unlabelled numbered lines, hidden characters, extra lines such as "100lvl PUBLIC HEALTH", times without am/pm (placed inside the teaching day), "no missed lecture" phrases, and WhatsApp sender lines. It matches reps by phone, name or class.
+- **NCR target date:** the end-of-posting date set in Settings (Departments, levels…). If none is set or it has passed, the lecture date plus the number of days set in NCR form settings (default 14).
+- **Weekly report:** one row per teaching day. Classes still pending or not submitted are named in Remarks as "No report received from …". No highlight; you can switch one on later in `settings.report.highlight`.
+
+## Test checklist
+
+- [ ] First visit: the wizard opens; finish it; no "New version" banner appears.
+- [ ] Import class reps from Excel/CSV (columns: Name, Phone, Faculty, Department, Level).
+- [ ] Fill in the HOD directory with phone numbers and emails.
+- [ ] Weekly: paste the attached sample reports, tap Read reports, and check the review screen:
+  - unlabelled report: fields read by line number, level 100L and programme Public Health picked up
+  - times 3:00-4:45 read as 3:00pm–4:45pm
+  - "No missed lectures" appears as its own item; choose its rep
+- [ ] Confirm: NCRs are created, one per missed lecture, with numbers QA/NCR/2026/001 onwards.
+- [ ] Open an NCR: Download PDF and Share Word; check the layout matches the sample form, with tick boxes and the posting-end target date.
+- [ ] WhatsApp message opens a chat with the HOD and the summary text filled in.
+- [ ] Tick "No missed lecture" for several reps at once; mark the rest Not submitted.
+- [ ] Report: five day rows; sentences name the course, class and time; export Excel and check all four sheets.
+- [ ] Mark a teaching day as a public holiday (Settings > Departments, levels… > holidays); its row reads "Public holiday".
+- [ ] Backup with a password, then restore it: all data returns, and a wrong password is refused.
+- [ ] Airplane mode: reopen the app; everything works, including exports once they have been used online at least once.
+- [ ] Share a WhatsApp message to AcadDesk (installed app on Android): the text appears in the paste box.
+
+## Performance check (done before packaging)
+
+- First-load size about 220 KB; export tools load on demand.
+- Tested in headless Chrome at a 390 × 844 phone screen: whole workflow run end to end, no console errors, reload works offline.
+- Not yet tested on a physical 2 GB RAM phone; please try it on a low-end handset.
+
+## Next phase
+
+Phase 2: faculty and departmental lecture schedules (posting set-up, clash checks, exports in the sample vertical layout, voice and typed commands). Missed-lecture matching will then use the live schedules instead of the simple import.
