@@ -1,6 +1,8 @@
-# AcadDesk – web app (Phases 1 to 3)
+# AcadDesk – web app (Phases 1 to 4)
 
 Personal tool for an academic officer: weekly class rep missed-lecture reports, non-conformance reports (NCRs) for HODs, and the weekly QA report in Excel. Works offline; all data stays on the device.
+
+Phase 4 (version 4.0.0) adds the makeup class tracker (every missed lecture gets a makeup record; scheduling checks the class's timetable and exams and suggests free slots; status keeps the NCR in step – scheduled → In Progress, held → Closed with verification filled in; overdue flags; completion rate by department and lecturer; calendar export), term roll-over, Home screen reminders (weekly report due, makeups, exams soon without seating, empty lecture slots this week), an app lock (PIN plus fingerprint/face where the phone supports it, auto-lock when unused) and accessibility settings (text size, high contrast, underlined links, reduced motion; screen-reader focus moves to each new screen).
 
 Phase 3 (version 3.0.0) adds Exams: exam timetables in a session grid (like the sample) or a list with S/N, clash checks (papers outside their session, the same class twice at once, shared venues, hall capacity, invigilators in two places), dated versions with compare and restore, Word/Excel import, PDF/Word/Excel/calendar export and voice/typed commands; and exam seating: class list import (ID column found automatically), random allocation across halls (even or fill in order, classes mixed), lock, hall lists sorted by ID, student lookup, PDF (one page per hall) and Excel.
 
@@ -29,6 +31,7 @@ js/commands.js           voice and typed command parser
 js/schedule-ui.js        timetable screens
 js/exam.js               exam timetable and seating: model, checks, import, export
 js/exam-ui.js            exam and seating screens
+js/phase4.js             makeup tracker, reminders, term roll-over, app lock, accessibility
 js/lang/en.js            language file (add fr.js etc. later)
 lib/                     export tools, loaded only when needed: SheetJS (xlsx-js-style 1.2.0),
                          jsPDF 4.2.1, jsPDF-AutoTable 5.0.9, docx 9.17.0
@@ -70,6 +73,8 @@ Once the app is installed on Android, long-press a class rep message in WhatsApp
 
 | exams | (version 3) exam timetables: title, level, sessions, papers, day venues, signatory, versions |
 | seating | (version 3) seating arrangements: class lists, halls, options, allocation, lock time |
+
+Phase 4 needs no new store: makeup details are kept on each missed lecture (makeupStatus, makeupDate, makeupStart, makeupEnd, makeupVenue, makeupVerifiedBy, makeupVerifiedOn, makeupNotes), and lock, reminder, accessibility and term settings live in the settings record. The PIN is stored only as a salted PBKDF2 hash. The lock is a privacy screen: it does not encrypt the data on the phone, so keep backups password-protected.
 
 Upgrading adds the new stores automatically; existing data is untouched.
 
@@ -130,6 +135,16 @@ Backup files (`AcadDesk backup YYYY-MM-DD.json`) hold every store. With a passwo
 - [ ] Versions: Compare an older version; Restore it.
 - [ ] Seating for this session: halls come from the day's venue; upload the class list; Arrange; Reshuffle; Find a student; Lock; export PDF (one page per hall) and Excel.
 
+## Phase 4 test checklist
+
+- [ ] Save a missed lecture; NCRs > Makeup classes shows it as To schedule.
+- [ ] Open it: free slots for the class are suggested; a time that clashes with the timetable is warned about.
+- [ ] Schedule it: its NCR changes to In Progress. Mark it Held with Confirmed by: the NCR closes and its Verification & Closure is filled in.
+- [ ] Home: reminders show for the weekly report, makeups, exams in the next few days without seating, and empty lecture slots this week.
+- [ ] More > App lock: set a PIN, Lock now, unlock (wrong PIN refused); reopen the app and it asks for the PIN. Add fingerprint if offered.
+- [ ] More > Accessibility: Larger text and High contrast apply at once.
+- [ ] More > Start a new term: after a backup, start a new term; the past term appears with its counts.
+
 ## Next phase
 
-Phase 4: makeup class tracker linked to NCRs, semester roll-over, in-app reminders, app lock and accessibility.
+Phase 5: premium features (multi-faculty switching, your own Word/Excel templates, footer control, end-of-term report pack and trends, Module 6 class rep contact tools) wired to the PREMIUM_ENFORCED flag.

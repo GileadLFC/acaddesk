@@ -117,7 +117,7 @@
   ];
 
   function renderNav(active) {
-    $('#nav').innerHTML = NAV.map(([href, label, ico]) => '<a href="' + href + '" class="' + (active === href ? 'active' : '') + '"><span class="ico" aria-hidden="true">' + ico + '</span><span>' + t(label) + '</span></a>').join('');
+    $('#nav').innerHTML = NAV.map(([href, label, ico]) => '<a href="' + href + '" class="' + (active === href ? 'active' : '') + '"' + (active === href ? ' aria-current="page"' : '') + '><span class="ico" aria-hidden="true">' + ico + '</span><span>' + t(label) + '</span></a>').join('');
     $('#nav').hidden = !S.setupDone;
     $('#brand').textContent = S.institution.name ? 'AcadDesk · ' + S.institution.name : 'AcadDesk';
   }
@@ -141,6 +141,8 @@
       main().innerHTML = '<div class="card error"><h2>' + t('Something went wrong') + '</h2><p>' + esc(e.message || e) + '</p><a class="btn" href="#/">' + t('Back to Home') + '</a></div>';
     }
     window.scrollTo(0, 0);
+    // move screen-reader focus to the new screen (but not while typing)
+    if (!document.activeElement || !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { try { main().focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
   }
 
   function weekPicker(id, weekStart) {
@@ -175,6 +177,9 @@
     if (overdue.length) reminders.push('<a href="#/ncrs">' + overdue.length + ' ' + t(overdue.length === 1 ? 'NCR overdue' : 'NCRs overdue') + '</a>');
     if (backupDue) reminders.push('<a href="#/settings/backup">' + t('Backup due – save a backup file') + '</a>');
     if (!reps.length) reminders.push('<a href="#/register">' + t('Add your class reps to start') + '</a>');
+    const hooks = (window.AcadApp && window.AcadApp.hooks) || {};
+    if (hooks.reminders) { try { reminders.push(...await hooks.reminders()); } catch (e) { console.warn(e); } }
+    const extraCard = hooks.homeCard ? await hooks.homeCard() : '';
 
     main().innerHTML =
       '<h1>' + t('This week') + '</h1>' +
@@ -185,7 +190,9 @@
       '<a class="btn block" href="#/weekly">' + t('Open weekly checklist') + '</a></div>' +
       (reminders.length ? '<div class="card"><h2>' + t('Due') + '</h2><ul class="due">' + reminders.map((x) => '<li>' + x + '</li>').join('') + '</ul></div>' : '<div class="card"><p class="muted">' + t('Nothing due right now.') + '</p></div>') +
       '<div class="card"><h2>' + t('Non-conformance reports') + '</h2><div class="chips"><span class="chip chip-amber">' + open.length + ' ' + t('open') + '</span><span class="chip chip-red">' + overdue.length + ' ' + t('overdue') + '</span></div><a class="btn ghost block" href="#/ncrs">' + t('View NCRs') + '</a></div>' +
+      extraCard +
       '<div class="grid2"><a class="btn ghost" href="#/report">' + t('Weekly QA report') + '</a><a class="btn ghost" href="#/register">' + t('Class rep register') + '</a></div>';
+    $$('.rem-report').forEach((a) => a.onclick = () => { state.week = a.dataset.week; });
   }
 
   /* ---------- weekly checklist ---------- */
@@ -404,7 +411,7 @@
         id: U.uid(), weekStart: lw, repId: it.repId || null, date: it.date, start: it.start || null, end: it.end || null, timeText: f.time || '',
         venue: f.venue || '', faculty: f.faculty || '', department: f.department || '', level: f.level || '', programme: f.programme || '',
         lecturer: f.lecturer || '', course: f.course || '', remarks: f.remarks || '', custom: f.custom || {}, sender: it.sender || '', raw: it.raw,
-        receivedAt: now, ncrId: null, makeupDate: null, makeupStatus: 'pending'
+        receivedAt: now, ncrId: null, makeupDate: null, makeupStatus: 'pending', term: S.currentTerm || S.session || ''
       });
       if (it.repId) {
         if (lw === wk) week.statuses[it.repId] = 'missed';
@@ -422,6 +429,7 @@
       newLecs.forEach((l) => { const n = N.create([l], reps, S); l.ncrId = n.id; ncrsNew.push(n); });
     }
     week.updatedAt = now;
+    ncrsNew.forEach((n) => { n.term = S.currentTerm || S.session || ''; });
     if (newLecs.length) await DB.putMany('lectures', newLecs);
     if (ncrsNew.length) await DB.putMany('ncrs', ncrsNew);
     await DB.put('weeks', week);
@@ -438,7 +446,8 @@
     const f = state.ncrFilter;
     const list = all.filter((n) => f === 'all' || (f === 'open' && n.status !== 'Closed') || (f === 'overdue' && N.isOverdue(n)) || (f === 'notshared' && !n.sharedAt && n.status !== 'Closed') || (f === 'closed' && n.status === 'Closed'));
     const filters = [['open', 'Open & in progress'], ['notshared', 'Not shared'], ['overdue', 'Overdue'], ['closed', 'Closed'], ['all', 'All']];
-    main().innerHTML = '<h1>' + t('Non-conformance reports') + '</h1>' +
+    main().innerHTML = '<div class="tabs"><a class="tab active" href="#/ncrs">' + t('NCRs') + '</a><a class="tab" href="#/makeups">' + t('Makeup classes') + '</a></div>' +
+      '<h1>' + t('Non-conformance reports') + '</h1>' +
       '<div class="tabs">' + filters.map(([k, l]) => '<button class="tab' + (k === f ? ' active' : '') + '" data-f="' + k + '">' + t(l) + '</button>').join('') + '</div>' +
       (list.length ? '<div class="toolbar"><button class="btn small ghost" id="selallncr">' + t('Select all shown') + '</button><button class="btn small" id="pdfsel">' + t('PDF of selected') + '</button></div><ul class="list">' + list.map((n) => {
         const od = N.isOverdue(n);
@@ -522,7 +531,7 @@
 
       (N.isOverdue(n) && f.escalation < S.escalation.length - 1 ? '<div class="card warn"><p>' + t('This NCR passed its target date without closure.') + '</p><button class="btn" id="escalate">' + t('Escalate to') + ' ' + esc(S.escalation[f.escalation + 1].label) + '</button></div>' : '') +
 
-      (lecs.length ? '<div class="card"><h2>' + t('Missed lecture(s)') + '</h2><ul class="list">' + lecs.map((l) => '<li><div class="strong">' + esc(l.course) + '</div><div class="small muted">' + esc(fmt(l.date)) + ' · ' + esc(U.displayRange(l.start, l.end, S.time24)) + ' · ' + esc(R.classLabel(l)) + ' · ' + esc(l.lecturer) + '</div></li>').join('') + '</ul></div>' : '') +
+      (lecs.length ? '<div class="card"><h2>' + t('Missed lecture(s)') + '</h2><ul class="list">' + lecs.map((l) => '<li><div class="strong">' + esc(l.course) + '</div><div class="small muted">' + esc(fmt(l.date)) + ' · ' + esc(U.displayRange(l.start, l.end, S.time24)) + ' · ' + esc(R.classLabel(l)) + ' · ' + esc(l.lecturer) + '</div><div class="small">' + t('Makeup') + ': ' + esc(t({ pending: 'To schedule', scheduled: 'Scheduled', held: 'Held', notheld: 'Not held', waived: 'Waived' }[l.makeupStatus || 'pending'])) + (l.makeupDate ? ' ' + esc(fmt(l.makeupDate)) : '') + '</div></li>').join('') + '</ul><a class="btn small ghost" href="#/makeups">' + t('Open makeup tracker') + '</a></div>' : '') +
       '<details class="card"><summary>' + t('History') + '</summary><ul class="list small">' + n.history.slice().reverse().map((h) => '<li>' + esc(new Date(h.ts).toLocaleString()) + ' – ' + esc(h.action) + (h.detail ? ': ' + esc(h.detail) : '') + '</li>').join('') + '</ul></details>' +
       '<button class="btn ghost danger block" id="delncr">' + t('Delete this NCR') + '</button>';
 
@@ -1122,6 +1131,8 @@
         setTimeout(() => toast(t('Shared text added. Tap "Read reports".')), 400);
       }
       window.addEventListener('hashchange', route);
+      const hooks = (window.AcadApp && window.AcadApp.hooks) || {};
+      if (hooks.beforeStart && S.setupDone) await hooks.beforeStart();
       route();
     } catch (e) {
       console.error(e);
@@ -1133,7 +1144,13 @@
     start, _state: state, _settings: () => S,
     // shared helpers for the other screens (timetable)
     ui: { t, term, $, $$, esc, toast, need, download, shareFile, fmt, lines, saveSettings, settings: () => S, readSheet, waLink, mailLink, route: () => route() },
-    addRoute(name, fn, nav) { routes[name] = fn; if (nav) navOf[name] = nav; }
+    addRoute(name, fn, nav) { routes[name] = fn; if (nav) navOf[name] = nav; },
+    addSettings(key, label, fn, beforeKey) {
+      SETTINGS_FORMS[key] = fn;
+      const i = SETTINGS_SECTIONS.findIndex((x) => x[0] === beforeKey);
+      SETTINGS_SECTIONS.splice(i >= 0 ? i : SETTINGS_SECTIONS.length, 0, [key, label]);
+    },
+    hooks: {}
   };
   document.addEventListener('DOMContentLoaded', start);
 })();

@@ -1,6 +1,6 @@
 /* AcadDesk configuration – edit this file to change limits, prices and the release stage. */
 window.ACAD_CONFIG = {
-  APP_VERSION: '3.0.0',
+  APP_VERSION: '4.0.0',
 
   // Stage 1 (web app): false = every feature unlocked, no limits, no footer.
   // Stage 2 (Play Store build): set to true to switch on billing, limits and the licence check.
@@ -121,6 +121,12 @@ window.ACAD_DEFAULT_SETTINGS = function (starterKey) {
     officer: { name: '', title: 'Quality Assurance Officer' },
     report: { extraSheets: true, highlight: false },
     halls: [],
+    reminders: { reportDueDay: 1, examLeadDays: 3, makeupDays: 14 },
+    accessibility: { textSize: 'normal', contrast: false, underline: false, reduceMotion: false },
+    lock: { enabled: false, idleMinutes: 5 },
+    currentTerm: '',
+    termStart: '',
+    termHistory: [],
     reminderMessage: 'Good day. Please send this week\'s missed-lecture report for your class using the format below, or reply "No missed lecture".',
     voiceLocale: 'en-GB',
     lastBackup: null,
