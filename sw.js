@@ -1,6 +1,6 @@
 /* AcadDesk service worker – keeps the app working offline.
  * Change VERSION on every release so phones pick up the update and show the refresh banner. */
-const VERSION = 'acaddesk-v1.0.0';
+const VERSION = 'acaddesk-v1.0.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'config.js', 'css/app.css',
   'js/lang/en.js', 'js/util.js', 'js/db.js', 'js/parser.js', 'js/reports.js', 'js/ncr.js', 'js/app.js',

@@ -808,18 +808,44 @@
         await done('aliases');
       };
     },
-    async hods(el) {
-      const depts = Array.from(new Set(S.departments.concat(S.hods.map((h) => h.department)).concat((await activeReps()).map((r) => r.department)).filter(Boolean)));
-      const row = (d) => { const h = S.hods.find((x) => U.norm(x.department) === U.norm(d)) || {}; const k = esc(d);
-        return '<details class="card"' + (h.name ? '' : ' open') + '><summary><strong>' + k + '</strong> ' + (h.name ? '– ' + esc(h.name) : '<span class="muted small">' + t('not set') + '</span>') + '</summary>' +
-          '<div class="grid2" data-hod="' + k + '">' + ['name:' + t('Name'), 'title:' + t('Title'), 'email:' + t('Email'), 'phone:' + t('WhatsApp / phone')].map((p) => { const [f, l] = p.split(':'); return '<label class="fld"><span>' + l + '</span><input data-hf="' + f + '" value="' + esc(h[f] || '') + '"></label>'; }).join('') +
-          ['actingName:' + t('Acting HOD name'), 'actingPhone:' + t('Acting HOD phone'), 'actingEmail:' + t('Acting HOD email')].map((p) => { const [f, l] = p.split(':'); return '<label class="fld"><span>' + l + '</span><input data-hf="' + f + '" value="' + esc(h[f] || '') + '"></label>'; }).join('') +
-          '<label class="fld"><span>' + t('Acting from') + '</span><input type="date" data-hf="actingFrom" value="' + esc(h.actingFrom || '') + '"></label><label class="fld"><span>' + t('Acting to') + '</span><input type="date" data-hf="actingTo" value="' + esc(h.actingTo || '') + '"></label></div></details>';
+    async hods(el, openIndex) {
+      const known = Array.from(new Set(S.departments.concat((await activeReps()).map((r) => r.department)).filter(Boolean)));
+      const missing = known.filter((d) => !S.hods.some((h) => U.norm(h.department) === U.norm(d)));
+      const fld = (f, label, val, type) => '<label class="fld"><span>' + label + '</span><input data-hf="' + f + '"' + (type ? ' type="' + type + '"' : '') + (f === 'department' ? ' list="dl-hdept"' : '') + (f === 'phone' || f === 'actingPhone' ? ' inputmode="tel"' : '') + ' value="' + esc(val || '') + '"></label>';
+      const card = (h, i) => '<details class="card" data-hod="' + i + '"' + (i === openIndex || !h.name ? ' open' : '') + '>' +
+        '<summary><strong>' + esc(h.department || t('New entry')) + '</strong> ' + (h.name ? '– ' + esc(h.name) : '<span class="muted small">' + t('name not set') + '</span>') + '</summary>' +
+        '<div class="grid2">' + fld('department', term('department'), h.department) + fld('name', t('Name'), h.name) + fld('title', t('Title'), h.title) +
+        fld('email', t('Email'), h.email, 'email') + fld('phone', t('WhatsApp / phone'), h.phone) + '</div>' +
+        '<details><summary class="small">' + t('Acting HOD (optional)') + '</summary><div class="grid2">' +
+        fld('actingName', t('Acting HOD name'), h.actingName) + fld('actingPhone', t('Acting HOD phone'), h.actingPhone) + fld('actingEmail', t('Acting HOD email'), h.actingEmail, 'email') +
+        fld('actingFrom', t('Acting from'), h.actingFrom, 'date') + fld('actingTo', t('Acting to'), h.actingTo, 'date') + '</div></details>' +
+        '<button class="btn small ghost danger" data-hoddel="' + i + '">' + t('Delete this HOD') + '</button></details>';
+      el.innerHTML = '<p class="small muted">' + t('Edit any entry, delete HODs you no longer need, or add new ones. Remember to tap Save.') + '</p>' +
+        (S.hods.length ? S.hods.map(card).join('') : '<p class="muted">' + t('No HODs added yet.') + '</p>') +
+        '<datalist id="dl-hdept">' + known.map((d) => '<option value="' + esc(d) + '">').join('') + '</datalist>' +
+        '<button class="btn ghost block" id="hodadd">' + t('Add HOD') + '</button>' +
+        (missing.length ? '<div class="card"><p class="small">' + t('Departments without an HOD') + ': ' + esc(missing.join(', ')) + '</p><button class="btn small ghost" id="hodmissing">' + t('Add entries for these') + '</button></div>' : '') +
+        saveBtn();
+      const collect = () => {
+        S.hods = $$('[data-hod]').map((g) => { const o = {}; $$('[data-hf]', g).forEach((i) => { o[i.dataset.hf] = i.value.trim(); }); return o; });
       };
-      el.innerHTML = (depts.length ? depts.map(row).join('') : '<p class="muted">' + t('Add departments first under Departments, levels, teaching sites.') + '</p>') + saveBtn();
+      const keep = () => S.hods.filter((h) => h.department || h.name || h.email || h.phone);
+      $('#hodadd').onclick = () => { collect(); S.hods.push({}); SETTINGS_FORMS.hods(el, S.hods.length - 1); };
+      const hm = $('#hodmissing'); if (hm) hm.onclick = () => { collect(); missing.forEach((d) => S.hods.push({ department: d })); SETTINGS_FORMS.hods(el); };
+      $$('[data-hoddel]').forEach((b) => b.onclick = async (e) => {
+        e.preventDefault();
+        collect();
+        const i = +b.dataset.hoddel, h = S.hods[i];
+        if (!confirm(t('Delete') + ' ' + ([h.name, h.department].filter(Boolean).join(', ') || t('this entry')) + '?')) return;
+        S.hods.splice(i, 1); S.hods = keep();
+        await done('HOD deleted'); SETTINGS_FORMS.hods(el);
+      });
       $('#ssave').onclick = async () => {
-        S.hods = $$('[data-hod]').map((g) => { const o = { department: g.dataset.hod.replace(/&amp;/g, '&') }; $$('[data-hf]', g).forEach((i) => { o[i.dataset.hf] = i.value.trim(); }); return o; }).filter((h) => h.name || h.email || h.phone);
-        await done('hods');
+        collect(); S.hods = keep();
+        if (S.hods.some((h) => !h.department)) { toast(t('Enter the department for every HOD.')); return; }
+        const seen = {}, dup = S.hods.map((h) => U.norm(h.department)).find((d) => (seen[d] = (seen[d] || 0) + 1) > 1);
+        if (dup) { toast(t('Two entries have the same department. Delete one of them.'), 4000); return; }
+        await done('hods'); SETTINGS_FORMS.hods(el);
       };
     },
     async escalation(el) {
