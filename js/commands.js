@@ -179,5 +179,166 @@
     'Undo'
   ];
 
-  root.AcadCommands = { parse, EXAMPLES, clean };
+
+  /* ---------- exam timetable commands ---------- */
+  function abbrevMatch(q, subject) {
+    const qq = U.norm(q).replace(/\b(paper|exam|examination)\b/g, '').replace(/\s+/g, '');
+    const words = U.norm(subject).split(' ').filter((w) => w.length > 1 && w !== 'and');
+    if (!qq) return false;
+    if (words.join('').includes(qq)) return true;
+    // "chempath" = prefixes of consecutive words ("chem" + "path")
+    function eat(rest, wi) {
+      if (!rest) return true;
+      if (wi >= words.length) return false;
+      for (let k = Math.min(rest.length, words[wi].length); k >= 2; k--) if (words[wi].startsWith(rest.slice(0, k)) && eat(rest.slice(k), wi + 1)) return true;
+      return eat(rest, wi + 1) && false;
+    }
+    for (let start = 0; start < words.length; start++) if (eat(qq, start)) return true;
+    return U.similarity(q, subject) >= 0.6;
+  }
+
+  function examDate(text, ctx) {
+    const E = root.AcadExam, e = ctx.exam;
+    const s = text.toLowerCase();
+    const dates = E.examDates(e);
+    const ref = dates[0] ? U.fromISO(dates[0]).getFullYear() : new Date().getFullYear();
+    if (/\d/.test(s.replace(/\b\d{1,2}(:\d{2})?\s*(am|pm)\b/g, '').replace(/\b(paper|serial)\s*\d+/g, ''))) {
+      const d = U.parseDate(s.replace(/\b\d{1,2}:\d{2}\b/g, ''), { dateFormat: ctx.settings.dateFormat, refYear: ref });
+      if (d) return { iso: d };
+    }
+    const wd = U.DAYS.findIndex((d) => new RegExp('\\b' + d.slice(0, 3) + '[a-z]*\\b').test(s));
+    if (wd < 0) return null;
+    const hits = dates.filter((d) => U.fromISO(d).getDay() === wd);
+    if (hits.length === 1) return { iso: hits[0] };
+    if (hits.length > 1) return { error: 'There is more than one ' + U.titleCase(U.DAYS[wd]) + '. Say the date, e.g. "' + U.titleCase(U.DAYS[wd]) + ' ' + U.longDate(hits[1]) + '".' };
+    return { error: 'No exam day on a ' + U.titleCase(U.DAYS[wd]) + '. Say the full date.' };
+  }
+
+  function examSession(text, e) {
+    const s = text.toLowerCase();
+    const byName = e.sessions.find((x) => s.includes(U.norm(x.name)) && U.norm(x.name));
+    if (byName) return byName;
+    if (/\bmorning\b/.test(s)) return e.sessions[0];
+    if (/\bafternoon\b/.test(s)) return e.sessions[1] || e.sessions[0];
+    if (/\bevening\b/.test(s)) return e.sessions[2] || e.sessions[e.sessions.length - 1];
+    return null;
+  }
+
+  function timesIn(text) {
+    const m = /(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s*(?:to|-|till|until)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i.exec(text);
+    if (m) return U.parseTimeRange(m[1] + ' - ' + m[2], { dayStart: '08:00', dayEnd: '18:00' });
+    const one = /\b(\d{1,2}(?::\d{2})?\s*(?:am|pm))\b/i.exec(text) || /\b(\d{1,2}:\d{2})\b/.exec(text);
+    if (one) { const r = U.parseTimeRange(one[1] + ' - ' + one[1], { dayStart: '08:00', dayEnd: '18:00' }); return r ? { start: r.start, end: null } : null; }
+    return null;
+  }
+
+  function parseExam(text, ctx) {
+    const E = root.AcadExam, e = ctx.exam, st = ctx.settings;
+    const raw = clean(text), s = raw.toLowerCase();
+    if (!s) return fail('Say or type a command.');
+    if (/^(undo|undo that|go back)$/.test(s)) return { ok: true, undo: true };
+    const ordered = E.sortPapers(e.papers);
+    const pdesc = (p) => (p.subject || p.code || 'Paper') + ' Paper ' + E.roman(p.paperNo) + ' ' + (p.type || '') + ', ' + U.formatDate(p.date, st.dateFormat) + ' ' + E.examRange(p.start, p.end, st.time24);
+
+    let m = /^(?:delete|remove) (?:serial|row|s\/n|number) (\d+)$/.exec(s);
+    if (m) {
+      const p = ordered[+m[1] - 1]; if (!p) return fail('There is no serial ' + m[1] + '.');
+      return change([{ label: 'Delete serial ' + m[1], before: pdesc(p), after: '(removed)' }], (ee) => { ee.papers = ee.papers.filter((x) => x.id !== p.id); });
+    }
+
+    m = /^(?:serial|row|s\/n|number) (\d+),? (?:change )?(venue|time|type|subject|title|code|course code|students|invigilators?|remarks?|date)(?: to| is)? (.+)$/.exec(s);
+    if (m) {
+      const p = ordered[+m[1] - 1]; if (!p) return fail('There is no serial ' + m[1] + '.');
+      const field = m[2], value = raw.slice(raw.toLowerCase().lastIndexOf(m[3])).trim();
+      const upd = {};
+      if (field === 'venue') upd.venue = value;
+      else if (field === 'time') { const tr = timesIn(value); if (!tr) return fail('Say the time, e.g. "9 to 11 am".'); upd.start = tr.start; upd.end = tr.end || p.end; upd.sessionId = E.sessionFor(e, tr.start); }
+      else if (field === 'type') upd.type = (E.TYPES.find((t) => U.norm(t) === U.norm(value)) || value).toString();
+      else if (field === 'subject' || field === 'title') upd.subject = value.toUpperCase();
+      else if (field === 'code' || field === 'course code') upd.code = value.toUpperCase().replace(/\s+/g, ' ');
+      else if (field === 'students') upd.students = U.digits(value);
+      else if (/invigilator/.test(field)) upd.invigilators = value;
+      else if (/remark/.test(field)) upd.remarks = value;
+      else if (field === 'date') { const d = examDate(value, ctx); if (!d || d.error) return fail(d ? d.error : 'Which date?'); upd.date = d.iso; }
+      return change([{ label: 'Serial ' + m[1] + ' – ' + field, before: pdesc(p), after: Object.values(upd).filter(Boolean).join(' ') }], (ee) => Object.assign(ee.papers.find((x) => x.id === p.id), upd));
+    }
+
+    m = /^(?:change |set )?venue (?:on |for )?(.+?) (?:to|is|as) (.+)$/.exec(s) || /^(?:change |set )?(?:the )?venue (?:on |for )?(.+?),? (.+)$/.exec(s);
+    if (m) {
+      const d = examDate(m[1], ctx);
+      if (!d || d.error) return fail(d ? d.error : 'Which day? e.g. "Change venue on Tuesday to 422 and 103".');
+      const value = raw.match(/ (?:to|is|as) (.+)$/i) ? raw.match(/ (?:to|is|as) (.+)$/i)[1] : m[2];
+      const v = value.replace(/\s+and\s+/gi, ' & ').trim();
+      return change([{ label: 'Venue on ' + U.dayName(d.iso) + ' ' + U.formatDate(d.iso, st.dateFormat), before: (e.dayVenues || {})[d.iso] || '-', after: v }], (ee) => { ee.dayVenues = ee.dayVenues || {}; ee.dayVenues[d.iso] = v; ee.papers.forEach((p) => { if (p.date === d.iso) p.venue = ''; }); });
+    }
+
+    m = /^move (.+?) (?:to|on to) (.+)$/.exec(s);
+    if (m) {
+      const subj = m[1].replace(/\b(the|paper|papers|exam)\b/g, '').trim();
+      const target = examDate(m[2], ctx);
+      if (!target || target.error) return fail(target ? target.error : 'Which date?');
+      const sess = examSession(m[2], e);
+      const hits = e.papers.filter((p) => abbrevMatch(subj, p.subject) || abbrevMatch(subj, p.code));
+      if (!hits.length) return fail('No paper matches "' + subj + '".');
+      return change(hits.map((p) => ({ label: p.subject + ' Paper ' + E.roman(p.paperNo), before: U.formatDate(p.date, st.dateFormat), after: U.dayName(target.iso) + ' ' + U.formatDate(target.iso, st.dateFormat) + (sess ? ' (' + sess.name + ')' : '') })),
+        (ee) => hits.forEach((h) => { const p = ee.papers.find((x) => x.id === h.id); p.date = target.iso; if (sess) { const shift = U.toMinutes(sess.start) - U.toMinutes((ee.sessions.find((x) => x.id === p.sessionId) || sess).start); p.sessionId = sess.id; if (shift && p.start) { const mv = (t) => t ? U.pad(Math.floor((U.toMinutes(t) + shift) / 60)) + ':' + U.pad((U.toMinutes(t) + shift) % 60) : t; p.start = mv(p.start); p.end = mv(p.end); } } if (!(ee.days || []).includes(target.iso)) (ee.days = ee.days || []).push(target.iso); }));
+    }
+
+    m = /^add (?:row|paper|exam)[:,]?\s*(.+)$/.exec(s);
+    if (m) {
+      const parts = raw.replace(/^add (?:row|paper|exam)[:,]?\s*/i, '').split(/\s*,\s*/);
+      const p = E.newPaper({});
+      const rest = [];
+      parts.forEach((x) => {
+        const xl = x.toLowerCase();
+        if (/^[a-z]{2,5}\s?\d{3}\b/i.test(x) && !p.code) { const cm = /^([a-z]{2,5}\s?\d{3})\s*(.*)$/i.exec(x); p.code = cm[1].toUpperCase(); if (cm[2]) p.subject = cm[2].toUpperCase(); return; }
+        const d = examDate(x, ctx); if (d && d.iso && !p.date) { p.date = d.iso; const tr0 = timesIn(x.replace(/\d{1,2}(st|nd|rd|th)?\s+[a-z]+(\s+\d{4})?/i, '')); if (tr0 && tr0.start && /am|pm|:/.test(xl)) { p.start = tr0.start; p.end = tr0.end || ''; } return; }
+        const tr = timesIn(x); if (tr && !p.start) { p.start = tr.start; p.end = tr.end || ''; return; }
+        const ty = E.TYPES.find((t) => U.norm(t) === U.norm(x)); if (ty) { p.type = ty; return; }
+        const pm = /^paper\s*([ivx\d]+)$/i.exec(x); if (pm) { p.paperNo = E.paperNumber(pm[1]); return; }
+        rest.push(x);
+      });
+      if (!p.date) return fail('Add the day or date, e.g. "Add row: CHP 403, Friday, 2 pm, Hall B".');
+      if (rest.length) { if (!p.subject && rest.length > 1) p.subject = rest.shift().toUpperCase(); p.venue = rest.join(', '); }
+      p.sessionId = E.sessionFor(e, p.start);
+      if (!p.subject) p.subject = p.code;
+      return change([{ label: 'New paper', before: '(none)', after: pdesc(p) + (p.venue ? ', ' + p.venue : '') }], (ee) => { ee.papers.push(p); if (!(ee.days || []).includes(p.date)) (ee.days = ee.days || []).push(p.date); });
+    }
+
+    // "Friday, morning session, Paper 2 SAQ, 10:30 to 1 pm"
+    m = /\bpaper\s*([ivx\d]+)\b/i.exec(s);
+    if (m) {
+      const d = examDate(s.replace(/\bpaper\s*[ivx\d]+\b/i, ''), ctx);
+      if (!d || d.error) return fail(d ? d.error : 'Which day?');
+      const tr = timesIn(s.replace(/\bpaper\s*[ivx\d]+\b/i, ''));
+      const sess = examSession(s, e) || (tr ? e.sessions.find((x) => x.id === E.sessionFor(e, tr.start)) : null);
+      if (!sess) return fail('Which session? e.g. "morning session".');
+      const no = E.paperNumber(m[1]);
+      const ty = E.TYPES.find((t) => new RegExp('\\b' + t.toLowerCase() + '\\b').test(s));
+      const cellPapers = e.papers.filter((p) => p.date === d.iso && p.sessionId === sess.id);
+      const subjM = /\bsubject\s+(.+?)(?:,|$)/i.exec(raw);
+      const subject = subjM ? subjM[1].toUpperCase() : (cellPapers[0] || {}).subject;
+      if (!subject) return fail('That session is empty. Add the subject, e.g. "… Paper 1 MCQ, 9 to 10:30 am, subject Chemical Pathology".');
+      const existing = cellPapers.find((p) => p.paperNo === no && U.norm(p.subject) === U.norm(subject));
+      const upd = { type: ty || (existing ? existing.type : ''), start: tr ? tr.start : (existing ? existing.start : ''), end: tr ? (tr.end || '') : (existing ? existing.end : '') };
+      if (existing) return change([{ label: subject + ' Paper ' + E.roman(no), before: pdesc(existing), after: (upd.type || '') + ' ' + E.examRange(upd.start, upd.end, st.time24) }], (ee) => Object.assign(ee.papers.find((x) => x.id === existing.id), upd));
+      const np = E.newPaper(Object.assign({ date: d.iso, sessionId: sess.id, subject, paperNo: no }, upd));
+      return change([{ label: 'New paper in ' + sess.name + ' session', before: '(none)', after: pdesc(np) }], (ee) => { ee.papers.push(np); });
+    }
+
+    return fail('Command not understood. Tap "Examples" to see what you can say.');
+  }
+
+  const EXAM_EXAMPLES = [
+    'Friday, morning session, Paper 2 SAQ, 10:30 to 1 pm',
+    'Change venue on Tuesday to 422 and 103',
+    'Move Chemical Pathology to Thursday 3rd September afternoon',
+    'Move ChemPath paper to Thursday 3rd September',
+    'Add row: CHP 403, Friday, 2 pm, Hall B',
+    'Serial 5, change venue to Lecture Theatre 2',
+    'Delete serial 7',
+    'Undo'
+  ];
+
+  root.AcadCommands = { parse, EXAMPLES, clean, parseExam, EXAM_EXAMPLES, abbrevMatch };
 })(typeof window !== 'undefined' ? window : globalThis);

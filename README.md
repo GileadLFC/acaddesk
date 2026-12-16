@@ -1,6 +1,8 @@
-# AcadDesk – web app (Phases 1 and 2)
+# AcadDesk – web app (Phases 1 to 3)
 
 Personal tool for an academic officer: weekly class rep missed-lecture reports, non-conformance reports (NCRs) for HODs, and the weekly QA report in Excel. Works offline; all data stays on the device.
+
+Phase 3 (version 3.0.0) adds Exams: exam timetables in a session grid (like the sample) or a list with S/N, clash checks (papers outside their session, the same class twice at once, shared venues, hall capacity, invigilators in two places), dated versions with compare and restore, Word/Excel import, PDF/Word/Excel/calendar export and voice/typed commands; and exam seating: class list import (ID column found automatically), random allocation across halls (even or fill in order, classes mixed), lock, hall lists sorted by ID, student lookup, PDF (one page per hall) and Excel.
 
 Phase 2 (version 2.0.0) adds the Timetable: postings with a faculty schedule (weekly pattern plus one-off changes), departmental schedules (topics and lecturers), holidays and breaks, checks (lecturer clashes, topics without a slot, empty slots, workload), import from Word/Excel, export to PDF/Word/Excel in the sample vertical layout, and voice/typed commands with undo. Missed-lecture reports are now checked against the live timetable.
 
@@ -25,6 +27,8 @@ js/app.js                screens and workflow (Phase 1)
 js/schedule.js           timetable model, checks, Word/Excel import, PDF/Word/Excel export
 js/commands.js           voice and typed command parser
 js/schedule-ui.js        timetable screens
+js/exam.js               exam timetable and seating: model, checks, import, export
+js/exam-ui.js            exam and seating screens
 js/lang/en.js            language file (add fr.js etc. later)
 lib/                     export tools, loaded only when needed: SheetJS (xlsx-js-style 1.2.0),
                          jsPDF 4.2.1, jsPDF-AutoTable 5.0.9, docx 9.17.0
@@ -50,7 +54,7 @@ Edit the files, change `VERSION` in `sw.js` (for example `acaddesk-v1.0.1`) and 
 
 Once the app is installed on Android, long-press a class rep message in WhatsApp, tap **Share**, and choose **AcadDesk**. The text lands in the paste box on the Weekly screen. On iPhone or a laptop, copy and paste instead.
 
-## Data storage (IndexedDB, database `acaddesk`, version 2)
+## Data storage (IndexedDB, database `acaddesk`, version 3)
 
 | Store | Holds |
 |---|---|
@@ -64,7 +68,10 @@ Once the app is installed on Android, long-press a class rep message in WhatsApp
 | log | activity log |
 | postings | (version 2) one record per posting: set-up, slots, parts, weekly pattern, one-off exceptions, holidays, breaks, teaching departments, departmental topics/lecturers, signatures |
 
-Upgrading from version 1 adds the `postings` store automatically; existing data is untouched.
+| exams | (version 3) exam timetables: title, level, sessions, papers, day venues, signatory, versions |
+| seating | (version 3) seating arrangements: class lists, halls, options, allocation, lock time |
+
+Upgrading adds the new stores automatically; existing data is untouched.
 
 Migrations: raise `DB_VERSION` in `js/db.js` and add an `if (old < N)` block in `upgrade()`. Never drop a store without copying its data first. New settings fields get their defaults automatically when the app starts.
 
@@ -113,6 +120,16 @@ Backup files (`AcadDesk backup YYYY-MM-DD.json`) hold every store. With a passwo
 - [ ] Paste a missed-lecture report with no course or lecturer: the review screen fills them from the timetable.
 - [ ] Voice (online, Chrome on Android): tap the microphone and say a command.
 
+## Phase 3 test checklist
+
+- [ ] More > Exam halls and capacities: add 422 (80) and 103 (60).
+- [ ] Exams > Import (Word/Excel): choose the exam timetable. Title, dates, sessions, venues and signatory are read; Monday's Anatomical Pathology is flagged as outside the morning session.
+- [ ] Tap a flagged paper, set its session to Afternoon, Save. Add the number of students.
+- [ ] Commands: "Move ChemPath paper to Thursday 3rd September afternoon", then Undo; "Change venue on Tuesday to 422 and 103".
+- [ ] Switch between Session grid and List with S/N; export PDF, Word, Excel and calendar.
+- [ ] Versions: Compare an older version; Restore it.
+- [ ] Seating for this session: halls come from the day's venue; upload the class list; Arrange; Reshuffle; Find a student; Lock; export PDF (one page per hall) and Excel.
+
 ## Next phase
 
-Phase 3: exam timetable (session grid and list layouts) and exam seating arrangement.
+Phase 4: makeup class tracker linked to NCRs, semester roll-over, in-app reminders, app lock and accessibility.

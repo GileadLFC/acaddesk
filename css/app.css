@@ -122,3 +122,14 @@ h3 { font-size: 1rem; margin: 0 0 .3rem; }
 .nav a { font-size: .7rem; }
 .grid2.exp { margin-top: .6rem; }
 .slotedit textarea { min-height: 44px; }
+
+/* Exams (Phase 3) */
+.sesscell { border-top: 1px solid var(--line); padding: .5rem 0; }
+.examgroup { margin: .3rem 0; }
+.flaggedrow { background: var(--red-bg) !important; border-radius: 6px; }
+.sn { flex: none; width: 2rem; font-weight: 700; color: var(--muted); padding-top: .2rem; }
+.linkrow { background: none; border: 0; text-align: left; font: inherit; color: var(--text); padding: 0; cursor: pointer; }
+.idgrid { line-height: 1.8; word-spacing: .2rem; }
+.paperform { border: 2px solid var(--pri); }
+.nav a { font-size: .66rem; }
+.nav a .ico { font-size: 1.15rem; }

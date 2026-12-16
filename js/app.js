@@ -113,7 +113,7 @@
 
   /* ---------- layout & routing ---------- */
   const NAV = [
-    ['#/', 'Home', '⌂'], ['#/weekly', 'Weekly', '✓'], ['#/ncrs', 'NCRs', '!'], ['#/report', 'Report', '▦'], ['#/timetable', 'Timetable', '▤'], ['#/settings', 'More', '≡']
+    ['#/', 'Home', '⌂'], ['#/weekly', 'Weekly', '✓'], ['#/ncrs', 'NCRs', '!'], ['#/report', 'Report', '▦'], ['#/timetable', 'Lectures', '▤'], ['#/exams', 'Exams', '✎'], ['#/settings', 'More', '≡']
   ];
 
   function renderNav(active) {
@@ -723,7 +723,7 @@
   const SETTINGS_SECTIONS = [
     ['institution', 'Institution and officer'], ['terms', 'Terminology'], ['regional', 'Regional settings and teaching hours'],
     ['lists', 'Departments, levels, teaching sites, holidays'], ['aliases', 'Name aliases'], ['hods', 'HOD directory'],
-    ['escalation', 'Escalation ladder'], ['template', 'Report format (template)'], ['ncr', 'NCR form'],
+    ['escalation', 'Escalation ladder'], ['halls', 'Exam halls and capacities'], ['template', 'Report format (template)'], ['ncr', 'NCR form'],
     ['schedule', 'Simple schedule import (for matching)'], ['backup', 'Backup and restore'], ['log', 'Activity log'], ['about', 'Privacy, data and about']
   ];
 
@@ -872,6 +872,16 @@
       $('#escadd').onclick = () => { collect(); S.escalation.push({ label: t('New level') }); SETTINGS_FORMS.escalation(el); };
       $$('[data-escdel]').forEach((b) => b.onclick = () => { collect(); S.escalation.splice(+b.dataset.escdel, 1); SETTINGS_FORMS.escalation(el); });
       $('#ssave').onclick = async () => { collect(); await done('escalation'); };
+    },
+    async halls(el) {
+      S.halls = S.halls || [];
+      el.innerHTML = '<div class="card"><p class="small muted">' + t('Halls used for exam seating. Capacities are also used to check the exam timetable.') + '</p>' +
+        S.halls.map((h, i) => '<div class="grid3" data-hl="' + i + '"><input data-hk="name" value="' + esc(h.name) + '" placeholder="' + t('Hall name') + '"><input type="number" min="0" data-hk="capacity" value="' + esc(h.capacity) + '" placeholder="' + t('Capacity') + '"><span></span><button class="btn small ghost danger" data-hldel="' + i + '">✕</button></div>').join('') +
+        '<button class="btn ghost small" id="hladd">' + t('Add hall') + '</button>' + saveBtn() + '</div>';
+      const collect = () => { S.halls = $$('[data-hl]').map((g) => ({ name: $('[data-hk=name]', g).value.trim(), capacity: $('[data-hk=capacity]', g).value.trim() })).filter((h) => h.name); };
+      $('#hladd').onclick = () => { collect(); S.halls.push({ name: '', capacity: '' }); SETTINGS_FORMS.halls(el); };
+      $$('[data-hldel]').forEach((b) => b.onclick = () => { collect(); S.halls.splice(+b.dataset.hldel, 1); SETTINGS_FORMS.halls(el); });
+      $('#ssave').onclick = async () => { collect(); await done('halls'); SETTINGS_FORMS.halls(el); };
     },
     async template(el) {
       const keys = [['date', 'Date'], ['time', 'Time'], ['venue', 'Venue'], ['faculty', 'Faculty'], ['department', 'Department'], ['level', 'Level'], ['lecturer', 'Lecturer'], ['course', 'Course'], ['remarks', 'Remarks'], ['custom', 'Other (custom)']];

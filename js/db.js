@@ -10,6 +10,8 @@
  *   reports   key: "id"   archive of generated weekly reports (metadata only)
  *   log       key: "id"   activity log (auto-increment)
  *   postings  key: "id"   lecture schedules: faculty pattern, exceptions, departmental topics (added in version 2)
+ *   exams     key: "id"   exam timetables: sessions, papers, day venues, versions (added in version 3)
+ *   seating   key: "id"   seating arrangements: class lists, halls, allocation (added in version 3)
  *
  * Migration notes: bump DB_VERSION and add an `if (old < N)` block in upgrade().
  * Never delete a store in an upgrade without first copying its data.
@@ -17,8 +19,8 @@
 (function (root) {
   'use strict';
   const DB_NAME = 'acaddesk';
-  const DB_VERSION = 2;
-  const STORES = ['settings', 'reps', 'weeks', 'lectures', 'ncrs', 'schedule', 'reports', 'log', 'postings'];
+  const DB_VERSION = 3;
+  const STORES = ['settings', 'reps', 'weeks', 'lectures', 'ncrs', 'schedule', 'reports', 'log', 'postings', 'exams', 'seating'];
   let dbp = null;
 
   function upgrade(db, old) {
@@ -38,6 +40,11 @@
     if (old < 2) {
       // Phase 2: lecture schedules (one record per posting)
       db.createObjectStore('postings', { keyPath: 'id' });
+    }
+    if (old < 3) {
+      // Phase 3: exam timetables and seating arrangements
+      db.createObjectStore('exams', { keyPath: 'id' });
+      db.createObjectStore('seating', { keyPath: 'id' });
     }
   }
 

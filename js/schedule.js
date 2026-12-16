@@ -462,7 +462,8 @@
     if (!xml) throw new Error('This does not look like a Word (.docx) file.');
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
     const dom = new DOMParser().parseFromString(xml, 'application/xml');
-    const textOf = (el) => Array.from(el.getElementsByTagNameNS(W, 'p')).map((p) => Array.from(p.getElementsByTagNameNS(W, 't')).map((t) => t.textContent).join('')).join('\n');
+    const runText = (p) => Array.from(p.getElementsByTagNameNS(W, 't')).map((t) => t.textContent).join('');
+    const textOf = (el) => el.localName === 'p' ? runText(el) : Array.from(el.getElementsByTagNameNS(W, 'p')).map(runText).join('\n');
     const tables = [];
     const paras = [];
     const bodyEl = dom.getElementsByTagNameNS(W, 'body')[0];
