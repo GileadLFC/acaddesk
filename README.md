@@ -1,6 +1,8 @@
-# AcadDesk – Phase 1 (web app)
+# AcadDesk – web app (Phases 1 and 2)
 
 Personal tool for an academic officer: weekly class rep missed-lecture reports, non-conformance reports (NCRs) for HODs, and the weekly QA report in Excel. Works offline; all data stays on the device.
+
+Phase 2 (version 2.0.0) adds the Timetable: postings with a faculty schedule (weekly pattern plus one-off changes), departmental schedules (topics and lecturers), holidays and breaks, checks (lecturer clashes, topics without a slot, empty slots, workload), import from Word/Excel, export to PDF/Word/Excel in the sample vertical layout, and voice/typed commands with undo. Missed-lecture reports are now checked against the live timetable.
 
 Phase 1 includes: first-run set-up wizard, class rep register, editable report format, weekly checklist, bulk paste and WhatsApp share intake, parser and review screen, outstanding rep reminders, NCR forms (PDF and Word) with register and escalation, weekly QA Excel report (sample layout plus extra sheets), simple schedule import for matching, backup and restore, activity log.
 
@@ -19,7 +21,10 @@ js/db.js                 IndexedDB storage (schema notes at the top)
 js/parser.js             class rep report parser
 js/reports.js            weekly QA report rows and Excel workbook
 js/ncr.js                NCR records, PDF and Word forms
-js/app.js                screens and workflow
+js/app.js                screens and workflow (Phase 1)
+js/schedule.js           timetable model, checks, Word/Excel import, PDF/Word/Excel export
+js/commands.js           voice and typed command parser
+js/schedule-ui.js        timetable screens
 js/lang/en.js            language file (add fr.js etc. later)
 lib/                     export tools, loaded only when needed: SheetJS (xlsx-js-style 1.2.0),
                          jsPDF 4.2.1, jsPDF-AutoTable 5.0.9, docx 9.17.0
@@ -45,7 +50,7 @@ Edit the files, change `VERSION` in `sw.js` (for example `acaddesk-v1.0.1`) and 
 
 Once the app is installed on Android, long-press a class rep message in WhatsApp, tap **Share**, and choose **AcadDesk**. The text lands in the paste box on the Weekly screen. On iPhone or a laptop, copy and paste instead.
 
-## Data storage (IndexedDB, database `acaddesk`, version 1)
+## Data storage (IndexedDB, database `acaddesk`, version 2)
 
 | Store | Holds |
 |---|---|
@@ -57,6 +62,9 @@ Once the app is installed on Android, long-press a class rep message in WhatsApp
 | schedule | imported lecture schedule rows used for matching |
 | reports | archive of exported weekly reports (rows only) |
 | log | activity log |
+| postings | (version 2) one record per posting: set-up, slots, parts, weekly pattern, one-off exceptions, holidays, breaks, teaching departments, departmental topics/lecturers, signatures |
+
+Upgrading from version 1 adds the `postings` store automatically; existing data is untouched.
 
 Migrations: raise `DB_VERSION` in `js/db.js` and add an `if (old < N)` block in `upgrade()`. Never drop a store without copying its data first. New settings fields get their defaults automatically when the app starts.
 
@@ -94,6 +102,17 @@ Backup files (`AcadDesk backup YYYY-MM-DD.json`) hold every store. With a passwo
 - Tested in headless Chrome at a 390 × 844 phone screen: whole workflow run end to end, no console errors, reload works offline.
 - Not yet tested on a physical 2 GB RAM phone; please try it on a low-end handset.
 
+## Phase 2 test checklist
+
+- [ ] Timetable > Import faculty timetable: choose the faculty Word file. Weeks, parts (MED400 … I and II), slots, Lunch Hour, Christmas break and departments are detected; check Set-up and save.
+- [ ] Open a department (e.g. Chemical Pathology) > Import this department's schedule: topics and lecturers fill in; the 1st October public holiday appears.
+- [ ] Type: "Thursday week 6, 9:30 slot, topic Test, lecturer Dr Test" > Confirm; then Undo last change.
+- [ ] Week view: tap a slot, change it for that date only; tick Public holiday on a day.
+- [ ] Weekly pattern: change a subject and save; departmental schedules follow, and Checks lists any topics that lost their slot.
+- [ ] Export faculty, departmental and combined timetables as PDF, Word and Excel; compare with your originals.
+- [ ] Paste a missed-lecture report with no course or lecturer: the review screen fills them from the timetable.
+- [ ] Voice (online, Chrome on Android): tap the microphone and say a command.
+
 ## Next phase
 
-Phase 2: faculty and departmental lecture schedules (posting set-up, clash checks, exports in the sample vertical layout, voice and typed commands). Missed-lecture matching will then use the live schedules instead of the simple import.
+Phase 3: exam timetable (session grid and list layouts) and exam seating arrangement.

@@ -9,6 +9,7 @@
  *   schedule  key: "id"   imported lecture schedule rows (for matching); index "date"
  *   reports   key: "id"   archive of generated weekly reports (metadata only)
  *   log       key: "id"   activity log (auto-increment)
+ *   postings  key: "id"   lecture schedules: faculty pattern, exceptions, departmental topics (added in version 2)
  *
  * Migration notes: bump DB_VERSION and add an `if (old < N)` block in upgrade().
  * Never delete a store in an upgrade without first copying its data.
@@ -16,8 +17,8 @@
 (function (root) {
   'use strict';
   const DB_NAME = 'acaddesk';
-  const DB_VERSION = 1;
-  const STORES = ['settings', 'reps', 'weeks', 'lectures', 'ncrs', 'schedule', 'reports', 'log'];
+  const DB_VERSION = 2;
+  const STORES = ['settings', 'reps', 'weeks', 'lectures', 'ncrs', 'schedule', 'reports', 'log', 'postings'];
   let dbp = null;
 
   function upgrade(db, old) {
@@ -33,6 +34,10 @@
       sch.createIndex('date', 'date');
       db.createObjectStore('reports', { keyPath: 'id' });
       db.createObjectStore('log', { keyPath: 'id', autoIncrement: true });
+    }
+    if (old < 2) {
+      // Phase 2: lecture schedules (one record per posting)
+      db.createObjectStore('postings', { keyPath: 'id' });
     }
   }
 

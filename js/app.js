@@ -85,6 +85,18 @@
     };
   }
 
+  // lectures from the live schedules (Timetable) plus any simple schedule import
+  async function scheduleRows(fromIso, toIso) {
+    const imported = (await DB.all('schedule')).filter((x) => x.date >= fromIso && x.date <= toIso);
+    let live = [];
+    try { live = window.AcadSchedule ? window.AcadSchedule.lectureRows(await DB.all('postings'), fromIso, toIso, S) : []; } catch (e) { console.warn(e); }
+    return imported.concat(live);
+  }
+  function sameLevel(a, b) {
+    const da = U.digits(a), db = U.digits(b);
+    return da && db ? da === db : U.norm(a) === U.norm(b);
+  }
+
   async function activeReps() { return (await DB.all('reps')).filter((r) => !r.archived).sort(repSort); }
   function repSort(a, b) { return U.levelSortKey(a.level) - U.levelSortKey(b.level) || String(a.department || '').localeCompare(String(b.department || '')); }
   function repClass(r) { return [r.level, r.department].filter(Boolean).join(' ') || r.name; }
@@ -101,7 +113,7 @@
 
   /* ---------- layout & routing ---------- */
   const NAV = [
-    ['#/', 'Home', '⌂'], ['#/weekly', 'Weekly', '✓'], ['#/ncrs', 'NCRs', '!'], ['#/report', 'Report', '▦'], ['#/settings', 'More', '≡']
+    ['#/', 'Home', '⌂'], ['#/weekly', 'Weekly', '✓'], ['#/ncrs', 'NCRs', '!'], ['#/report', 'Report', '▦'], ['#/timetable', 'Timetable', '▤'], ['#/settings', 'More', '≡']
   ];
 
   function renderNav(active) {
@@ -113,13 +125,14 @@
   const routes = {
     '': dashboard, weekly, review, ncrs, ncr: ncrDetail, report, register, settings, setup
   };
+  const navOf = { ncr: 'ncrs', review: 'weekly', register: 'settings' };
 
   async function route() {
     if (!S.setupDone && !location.hash.startsWith('#/setup')) { location.hash = '#/setup'; return; }
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const name = parts[0] || '';
     const fn = routes[name] || dashboard;
-    const navKey = '#/' + (['ncr'].includes(name) ? 'ncrs' : (['review'].includes(name) ? 'weekly' : (['register'].includes(name) ? 'settings' : name)));
+    const navKey = '#/' + (navOf[name] || name);
     renderNav(navKey === '#/' ? '#/' : navKey);
     try {
       await fn(parts.slice(1));
@@ -286,7 +299,8 @@
     const reps = await activeReps();
     const items = P.parse(text, parserCtx(wk, reps));
     if (!items.length) { toast(t('No reports found. Check the text follows the numbered format.')); return; }
-    const schedule = await DB.all('schedule');
+    const itemDates = items.map((x) => x.date).filter(Boolean).sort();
+    const schedule = await scheduleRows(itemDates[0] || wk, itemDates[itemDates.length - 1] || U.addDays(wk, 6));
     const saved = await DB.byIndex('lectures', 'weekStart', wk);
     items.forEach((it) => {
       it.include = true;
@@ -296,7 +310,7 @@
         const sameDay = schedule.filter((x) => x.date === it.date);
         const f = it.fields;
         const match = sameDay.find((x) => (!it.start || U.overlaps(it.start, it.end, x.start, x.end)) &&
-          ((f.department && U.norm(x.department) === U.norm(f.department)) || (f.programme && U.norm(x.department) === U.norm(f.programme)) || (f.level && U.norm(x.level) === U.norm(f.level)) || (f.course && U.similarity(x.course, f.course) >= 0.5)));
+          ((f.department && U.norm(x.department) === U.norm(f.department)) || (f.programme && U.norm(x.department) === U.norm(f.programme)) || (f.level && sameLevel(x.level, f.level)) || (f.course && U.similarity(x.course, f.course) >= 0.5)));
         if (match) {
           if (!f.course || it.flags.includes('course-code')) { if (match.course) { f.course = match.course; it.flags = it.flags.filter((x) => x !== 'course' && x !== 'course-code'); it.filled = (it.filled || []).concat('course'); } }
           if (!f.lecturer && match.lecturer) { f.lecturer = match.lecturer; it.flags = it.flags.filter((x) => x !== 'lecturer'); it.filled = (it.filled || []).concat('lecturer'); }
@@ -555,7 +569,7 @@
     const week = await getWeek(wk);
     const lectures = await DB.byIndex('lectures', 'weekStart', wk);
     const ncrList = await DB.all('ncrs');
-    const schedule = await DB.all('schedule');
+    const schedule = await scheduleRows(wk, U.addDays(wk, 6));
     const ctx = { settings: S, weekStart: wk, lectures, reps, statuses: week.statuses, ncrs: ncrList, schedule };
     if (!state.reportRows[wk] || !state.reportRows[wk].edited) state.reportRows[wk] = R.buildWeeklyRows(ctx);
     const rows = state.reportRows[wk];
@@ -710,7 +724,7 @@
     ['institution', 'Institution and officer'], ['terms', 'Terminology'], ['regional', 'Regional settings and teaching hours'],
     ['lists', 'Departments, levels, teaching sites, holidays'], ['aliases', 'Name aliases'], ['hods', 'HOD directory'],
     ['escalation', 'Escalation ladder'], ['template', 'Report format (template)'], ['ncr', 'NCR form'],
-    ['schedule', 'Lecture schedule (for matching)'], ['backup', 'Backup and restore'], ['log', 'Activity log'], ['about', 'Privacy, data and about']
+    ['schedule', 'Simple schedule import (for matching)'], ['backup', 'Backup and restore'], ['log', 'Activity log'], ['about', 'Privacy, data and about']
   ];
 
   async function settings(params) {
@@ -778,12 +792,13 @@
         '<div class="grid2">' + inp('rg-ds', t('Teaching day starts'), S.dayStart, 'type="time"') + inp('rg-de', t('Teaching day ends'), S.dayEnd, 'type="time"') + '</div>' +
         '<label class="fld"><span>' + t('Week starts on') + '</span><select id="rg-ws">' + days.map((d, i) => '<option value="' + i + '"' + (i === S.weekStart ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
         inp('rg-cc', t('Country calling code (for WhatsApp links, e.g. 234)'), S.callingCode || '', 'inputmode="numeric"') +
+        '<label class="fld"><span>' + t('Voice command language') + '</span><select id="rg-voice">' + [['en-GB', 'English (UK)'], ['en-NG', 'English (Nigeria)'], ['en-US', 'English (US)'], ['en-IN', 'English (India)'], ['en-ZA', 'English (South Africa)'], ['en-GH', 'English (Ghana)'], ['en-KE', 'English (Kenya)'], ['en-AU', 'English (Australia)'], ['fr-FR', 'Français'], ['pt-PT', 'Português'], ['es-ES', 'Español'], ['ar-SA', 'العربية']].map(([v, l]) => '<option value="' + v + '"' + (v === S.voiceLocale ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
         inp('rg-tz', t('Time zone'), S.timeZone) + inp('rg-country', t('Country'), S.country) + saveBtn() + '</div>';
       $('#ssave').onclick = async () => {
         S.dateFormat = v('rg-df'); S.time24 = v('rg-tf') === '24'; S.spelling = v('rg-sp');
         S.teachingDays = $$('[data-td]').filter((c) => c.checked).map((c) => +c.dataset.td);
         S.dayStart = v('rg-ds') || '08:00'; S.dayEnd = v('rg-de') || '17:00'; S.weekStart = +v('rg-ws');
-        S.callingCode = U.digits(v('rg-cc')); S.timeZone = v('rg-tz'); S.country = v('rg-country');
+        S.callingCode = U.digits(v('rg-cc')); S.voiceLocale = v('rg-voice') || 'en-GB'; S.timeZone = v('rg-tz'); S.country = v('rg-country');
         state.reportRows = {}; await done('regional');
       };
     },
@@ -1104,6 +1119,11 @@
     }
   }
 
-  window.AcadApp = { start, _state: state, _settings: () => S };
+  window.AcadApp = {
+    start, _state: state, _settings: () => S,
+    // shared helpers for the other screens (timetable)
+    ui: { t, term, $, $$, esc, toast, need, download, shareFile, fmt, lines, saveSettings, settings: () => S, readSheet, waLink, mailLink, route: () => route() },
+    addRoute(name, fn, nav) { routes[name] = fn; if (nav) navOf[name] = nav; }
+  };
   document.addEventListener('DOMContentLoaded', start);
 })();

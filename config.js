@@ -1,6 +1,6 @@
 /* AcadDesk configuration – edit this file to change limits, prices and the release stage. */
 window.ACAD_CONFIG = {
-  APP_VERSION: '1.0.1',
+  APP_VERSION: '2.0.0',
 
   // Stage 1 (web app): false = every feature unlocked, no limits, no footer.
   // Stage 2 (Play Store build): set to true to switch on billing, limits and the licence check.

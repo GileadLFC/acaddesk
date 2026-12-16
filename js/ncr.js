@@ -159,7 +159,8 @@
     const pageW = doc.internal.pageSize.getWidth();
     let y = 16;
     const size = await imageSize(inst.logo);
-    const nameLines = [inst.name, inst.college, inst.faculty].filter(Boolean);
+    const nameLines = [inst.name, inst.college, inst.faculty].filter(Boolean).map(U.pdfSafe);
+    title = U.pdfSafe(title); if (ref) ref = U.pdfSafe(ref);
     if (inst.logo && size) {
       const h = 18, w = Math.min(40, h * size.w / size.h);
       const textW = nameLines.length ? Math.max(...nameLines.map((t, i) => doc.setFont('helvetica', i ? 'normal' : 'bold').setFontSize(i ? 10 : 13).getTextWidth(t))) : 0;
@@ -191,7 +192,7 @@
       if (x + w > cell.x + cell.width - pad) { x = cell.x + pad; y += 7; }
       doc.rect(x, y, box, box);
       if (i === opts.selected) { doc.setLineWidth(0.5); doc.line(x + 0.6, y + 0.6, x + box - 0.6, y + box - 0.6); doc.line(x + box - 0.6, y + 0.6, x + 0.6, y + box - 0.6); doc.setLineWidth(0.3); }
-      doc.text(label, x + box + 2, y + box - 0.4);
+      doc.text(U.pdfSafe(label), x + box + 2, y + box - 0.4);
       x += w;
     });
   }
@@ -205,7 +206,7 @@
       margin: { left: 18, right: 18 },
       theme: 'grid',
       head: [['Field', 'Details']],
-      body: rows.map((r) => [r.label, r.kind === 'check' ? '' : (r.value || '')]),
+      body: rows.map((r) => [U.pdfSafe(r.label), r.kind === 'check' ? '' : U.pdfSafe(r.value || '')]),
       styles: { font: 'helvetica', fontSize: 10.5, cellPadding: 3, valign: 'middle', lineColor: [120, 120, 120], lineWidth: 0.2, textColor: 20 },
       headStyles: { fillColor: [235, 235, 235], textColor: 20, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 58, fontStyle: 'bold' }, 1: { cellWidth: 'auto' } },
@@ -215,7 +216,7 @@
     const pageH = doc.internal.pageSize.getHeight();
     doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(110);
     const prep = 'Prepared ' + U.formatDate(U.todayISO(), settings.dateFormat) + (settings.officer && settings.officer.name ? ' by ' + settings.officer.name + (settings.officer.title ? ', ' + settings.officer.title : '') : '');
-    doc.text(prep, 18, pageH - 12);
+    doc.text(U.pdfSafe(prep), 18, pageH - 12);
     if (root.ACAD_CONFIG && root.ACAD_CONFIG.PREMIUM_ENFORCED && !settings.premium) doc.text(root.ACAD_CONFIG.FOOTER_TEXT, doc.internal.pageSize.getWidth() - 18, pageH - 12, { align: 'right' });
     doc.setTextColor(0);
   }

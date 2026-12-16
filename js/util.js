@@ -265,7 +265,20 @@
   // Sort helper for levels like 100L, 200L, Year 1 …
   function levelSortKey(l) { const n = parseInt(String(l).replace(/\D/g, ''), 10); return isNaN(n) ? 9999 : n; }
 
+  // The built-in PDF fonts cover Western European letters only: map others to the nearest plain letter.
+  const WINANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+  const PDF_MAP = { 'ı': 'i', 'İ': 'I', 'ş': 's', 'Ş': 'S', 'ğ': 'g', 'Ğ': 'G', 'ł': 'l', 'Ł': 'L', 'ő': 'o', 'ű': 'u', 'ć': 'c', 'ę': 'e', 'ą': 'a', 'ń': 'n', 'ś': 's', 'ź': 'z', 'ż': 'z', '≥': '>=', '≤': '<=', '→': '->', '✓': 'v' };
+  function pdfSafe(s) {
+    return String(s == null ? '' : s).replace(/[^\u0000-\u00FF]/g, (ch) => {
+      if (WINANSI_EXTRA.includes(ch)) return ch;
+      if (PDF_MAP[ch]) return PDF_MAP[ch];
+      const base = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+      return /^[\u0000-\u00FF]+$/.test(base) ? base : '?';
+    });
+  }
+
   root.AcadUtil = {
+    pdfSafe,
     cleanText, norm, titleCase, escapeHtml, digits, similarity, uid,
     pad, toISO, fromISO, addDays, todayISO, weekStartOf, formatDate, longDate, dayName, rangeLabel, ordinal,
     parseDate, parseTimeRange, displayTime, displayRange, toMinutes, overlaps, findLevel, levelSortKey,
